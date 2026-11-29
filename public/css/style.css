@@ -71,7 +71,7 @@ body {
 /* Top bar: strict 3-zone single-row contract */
 .topbar {
   border-bottom: 1px solid var(--border);
-  background: rgba(9, 13, 22, 0.92);
+  background: var(--panel);
   backdrop-filter: blur(8px);
   position: sticky;
   top: 0;
