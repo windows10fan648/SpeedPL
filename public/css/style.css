@@ -1057,6 +1057,50 @@ input[type="checkbox"]:disabled,
   }
 }
 
+/* Light theme overrides */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f8fafc;
+  --panel: #ffffff;
+  --panel-2: #f1f5f9;
+  --panel-hover: #e2e8f0;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --good: #059669;
+  --warn: #d97706;
+  --bad: #dc2626;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+}
+
+:root[data-theme="light"] .topbar {
+  background: rgba(248, 250, 252, 0.92);
+}
+
+:root[data-theme="light"] .analysis strong {
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .analysis code {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.theme-select {
+  width: auto;
+  min-width: 88px;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;

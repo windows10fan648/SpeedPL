@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpeedPL — Theme Store</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090d16'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('speedpl_lang');
+        var lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
+        document.documentElement.lang = lang;
+        var theme = localStorage.getItem('speedpl_theme') || 'system';
+        var resolved = theme === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme;
+        document.documentElement.setAttribute('data-theme', resolved);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-groq-configured="<%= groqConfigured ? 'true' : 'false' %>" data-db-configured="<%= dbConfigured ? 'true' : 'false' %>">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand-wordmark">SpeedPL</a>
+      <nav class="topbar-nav" aria-label="Navigation">
+        <a href="/" class="nav-link">Speed Test</a>
+        <a href="/history" class="nav-link">History</a>
+        <a href="/theme-store" class="nav-link active">Theme Store</a>
+      </nav>
+      <div class="topbar-actions">
+        <select id="themeSelect" class="theme-select" aria-label="Theme">
+          <option value="system">System</option>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+        <select id="langSelect" class="lang-select" aria-label="Language">
+          <option value="pl">Polski</option>
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+        </select>
+      </div>
+    </div>
+  </header>
+  <main class="container">
+    <section class="page-intro">
+      <h1>Theme Store</h1>
+      <p class="meta-line">Browse, create and apply custom themes. Use AI to generate a theme from a prompt.</p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header-inline">
+        <h2>Generate with AI</h2>
+      </div>
+      <div class="ai-controls">
+        <input type="text" id="themePrompt" class="text-input" placeholder="e.g. cyberpunk neon purple on black">
+        <button id="genThemeBtn" class="btn primary">Generate</button>
+      </div>
+      <div id="genStatus" class="field-hint"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header-inline">
+        <h2>Create theme</h2>
+      </div>
+      <div class="controls-grid">
+        <div class="field"><label>Name</label><input id="newThemeName" class="text-input" placeholder="My theme"></div>
+        <div class="field"><label>Author</label><input id="newThemeAuthor" class="text-input" placeholder="You"></div>
+      </div>
+      <div class="controls-grid" style="margin-top:12px">
+        <div class="field"><label>BG</label><input type="color" id="c_bg"></div>
+        <div class="field"><label>Panel</label><input type="color" id="c_panel"></div>
+        <div class="field"><label>Text</label><input type="color" id="c_text"></div>
+        <div class="field"><label>Accent</label><input type="color" id="c_accent"></div>
+      </div>
+      <div style="margin-top:12px">
+        <button id="createThemeBtn" class="btn secondary">Post to store</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header-inline">
+        <h2>Available themes</h2>
+      </div>
+      <div id="themeList" class="use-case-list"></div>
+    </section>
+  </main>
+  <script>
+    const THEME_KEY = 'speedpl_theme';
+    const CUSTOM_THEME_KEY = 'speedpl_custom_theme';
+    function resolveTheme(t) { if (t === 'light' || t === 'dark') return t; try { return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; } catch(e){return 'dark';} }
+    function applyTheme(t) { const chosen = t || 'system'; localStorage.setItem(THEME_KEY, chosen); const resolved = resolveTheme(chosen === 'system' ? 'system' : chosen); document.documentElement.setAttribute('data-theme', resolved); const sel = document.getElementById('themeSelect'); if (sel) sel.value = chosen; }
+    document.getElementById('themeSelect')?.addEventListener('change', (e) => applyTheme(e.target.value));
+
+    async function loadThemes() {
+      const res = await fetch('/api/themes');
+      const data = await res.json();
+      const list = document.getElementById('themeList');
+      list.innerHTML = '';
+      for (const th of data.themes) {
+        const row = document.createElement('div');
+        row.className = 'use-case-row';
+        row.innerHTML = `<span class="use-case-title">${th.name}</span><span class="use-case-status">${th.author || ''}</span><span class="use-case-reason"><button class="btn btn-sm" data-id="${th.id}">Apply</button></span>`;
+        row.querySelector('button').addEventListener('click', () => applyCustomTheme(th));
+        list.appendChild(row);
+      }
+    }
+
+    function applyCustomTheme(th) {
+      const colors = th.colors || {};
+      let style = document.getElementById('customThemeStyle');
+      if (!style) { style = document.createElement('style'); style.id = 'customThemeStyle'; document.head.appendChild(style); }
+      const vars = Object.entries(colors).map(([k,v]) => `--${k}: ${v};`).join(' ');
+      style.textContent = `:root { ${vars} }`;
+      localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(th));
+    }
+
+    document.getElementById('createThemeBtn').addEventListener('click', async () => {
+      const name = document.getElementById('newThemeName').value.trim();
+      const author = document.getElementById('newThemeAuthor').value.trim();
+      const colors = {
+        bg: document.getElementById('c_bg').value,
+        panel: document.getElementById('c_panel').value,
+        text: document.getElementById('c_text').value,
+        accent: document.getElementById('c_accent').value
+      };
+      const res = await fetch('/api/themes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, author, colors }) });
+      if (res.ok) { await loadThemes(); }
+    });
+
+    document.getElementById('genThemeBtn').addEventListener('click', async () => {
+      const prompt = document.getElementById('themePrompt').value.trim();
+      const status = document.getElementById('genStatus');
+      status.textContent = 'Generating...';
+      const res = await fetch('/api/generate-theme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
+      const data = await res.json();
+      if (res.ok && data.theme) {
+        status.textContent = 'Generated: ' + data.theme.name;
+        await loadThemes();
+        applyCustomTheme(data.theme);
+      } else {
+        status.textContent = data.error || 'Failed';
+      }
+    });
+
+    loadThemes();
+  </script>
+</body>
+</html>

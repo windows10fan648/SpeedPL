@@ -10,6 +10,20 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
+  <script>
+    (function () {
+      try {
+        var key = 'speedpl_lang';
+        var saved = localStorage.getItem(key);
+        var lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
+        document.documentElement.lang = lang;
+        var theme = localStorage.getItem('speedpl_theme') || 'system';
+        var resolved = theme;
+        if (theme === 'system') resolved = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', resolved);
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body data-groq-configured="<%= groqConfigured ? 'true' : 'false' %>" data-db-configured="<%= dbConfigured ? 'true' : 'false' %>">
   <header class="topbar">
@@ -22,6 +36,11 @@
         <a href="/history" class="nav-link" data-i18n="navHistory">Historia</a>
       </nav>
       <div class="topbar-actions">
+        <select id="themeSelect" class="theme-select" aria-label="Theme">
+          <option value="system">System</option>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
         <select id="langSelect" class="lang-select" aria-label="Język / Language / Langue">
           <option value="pl">Polski</option>
           <option value="en">English</option>

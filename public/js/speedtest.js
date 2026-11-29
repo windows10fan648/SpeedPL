@@ -156,12 +156,14 @@ function setPhase(activePhase) {
 
 function serverBase() {
   const select = el('serverSelect');
+  if (!select || !select.options || select.selectedIndex < 0) return '';
   const option = select.options[select.selectedIndex];
   return option?.dataset?.url || '';
 }
 
 function selectedServerName() {
   const select = el('serverSelect');
+  if (!select || !select.options || select.selectedIndex < 0) return t('defaultNodeName');
   const option = select.options[select.selectedIndex];
   if (option?.dataset?.baseName) return option.dataset.baseName;
   const raw = option ? option.textContent : t('defaultNodeName');
@@ -1388,6 +1390,26 @@ function setChartMode(mode) {
   updateChart();
 }
 
+const THEME_STORAGE_KEY = 'speedpl_theme';
+
+function resolveTheme(theme) {
+  if (theme === 'light' || theme === 'dark') return theme;
+  try {
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  } catch (e) {
+    return 'dark';
+  }
+}
+
+function applyTheme(theme) {
+  const chosen = theme || 'system';
+  try { localStorage.setItem(THEME_STORAGE_KEY, chosen); } catch (e) {}
+  const resolved = resolveTheme(chosen === 'system' ? 'system' : chosen);
+  document.documentElement.setAttribute('data-theme', resolved);
+  const sel = el('themeSelect');
+  if (sel) sel.value = chosen;
+}
+
 function applyLanguage(lang) {
   state.lang = I18n.normalizeLang(lang);
   try {
@@ -1426,12 +1448,14 @@ function applyLanguage(lang) {
 
 document.addEventListener('DOMContentLoaded', () => {
   initChart();
+  applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || 'system');
   applyLanguage(state.lang);
   loadServers();
   setPhase('idle');
   setGauge(0, 'unitMbps', 'phaseIdle', 'download');
 
   el('langSelect')?.addEventListener('change', (e) => applyLanguage(e.target.value));
+  el('themeSelect')?.addEventListener('change', (e) => applyTheme(e.target.value));
   el('serverSelect')?.addEventListener('change', renderServerSpecs);
   el('startBtn').addEventListener('click', runTest);
   el('stopBtn').addEventListener('click', stopTest);

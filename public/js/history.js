@@ -383,6 +383,26 @@ async function clearAllHistory() {
   await loadHistory();
 }
 
+const THEME_STORAGE_KEY = 'speedpl_theme';
+
+function resolveTheme(theme) {
+  if (theme === 'light' || theme === 'dark') return theme;
+  try {
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  } catch (e) {
+    return 'dark';
+  }
+}
+
+function applyTheme(theme) {
+  const chosen = theme || 'system';
+  try { localStorage.setItem(THEME_STORAGE_KEY, chosen); } catch (e) {}
+  const resolved = resolveTheme(chosen === 'system' ? 'system' : chosen);
+  document.documentElement.setAttribute('data-theme', resolved);
+  const sel = document.getElementById('themeSelect');
+  if (sel) sel.value = chosen;
+}
+
 function applyLanguage(lang) {
   currentLang = I18n.normalizeLang(lang);
   try {
@@ -408,10 +428,12 @@ function applyLanguage(lang) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || 'system');
   applyLanguage(currentLang);
   loadHistory();
 
   document.getElementById('langSelect')?.addEventListener('change', (e) => applyLanguage(e.target.value));
+  document.getElementById('themeSelect')?.addEventListener('change', (e) => applyTheme(e.target.value));
   document.getElementById('refreshHistoryBtn')?.addEventListener('click', loadHistory);
   document.getElementById('exportCsvBtn')?.addEventListener('click', exportCsv);
   document.getElementById('exportJsonBtn')?.addEventListener('click', exportJson);

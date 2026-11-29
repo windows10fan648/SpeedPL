@@ -105,7 +105,15 @@ if (pgUrl) {
         download_bytes BIGINT,
         upload_bytes BIGINT
       )
-    `).then(() => { dbReady = true; })
+    `).then(() => pgPool.query(`
+      CREATE TABLE IF NOT EXISTS themes (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        author TEXT,
+        colors JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `)).then(() => { dbReady = true; })
       .catch((err) => { console.error('Database init failed:', err.message); });
   } catch (err) {
     console.error('Database config failed:', err.message);
@@ -153,7 +161,7 @@ if (pgUrl) {
           download_bytes BIGINT NULL,
           upload_bytes BIGINT NULL
         )
-      `).then(() => { dbReady = true; })
+       `).then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS themes (id VARCHAR(128) PRIMARY KEY, name VARCHAR(128) NOT NULL, author VARCHAR(64), colors JSON, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`)).then(() => { dbReady = true; })
         .catch((err) => { console.error('Database init failed:', err.message); });
     } catch (err) {
       console.error('Database config failed:', err.message);
@@ -298,6 +306,10 @@ app.get('/history', (req, res) => {
   res.render('history', { dbConfigured: dbEnabled() });
 });
 
+app.get('/theme-store', (req, res) => {
+  res.render('theme-store', { dbConfigured: dbEnabled(), groqConfigured: isGroqConfigured() });
+});
+
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
@@ -412,7 +424,7 @@ app.post('/api/analyze', analyzeLimiter, async (req, res) => {
   }
 
   const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
-  const fallbackModel = process.env.GROQ_FALLBACK_MODEL || 'llama-3.1-8b-instant';
+  const fallbackModel = process.env.GROQ_FALLBACK_MODEL || 'qwen/qwen3.8-27b';
   const baseUrl = resolveGroqBaseUrl(process.env.GROQ_API_URL);
 
   const groq = new Groq({ apiKey, baseURL: baseUrl, timeout: 20000, maxRetries: 1 });
@@ -485,6 +497,136 @@ app.delete('/api/history', historyWriteLimiter, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ---- Theme store (DB-backed when available, otherwise in-memory) ----
+const THEME_STORE = [
+  { id: 'dark', name: 'Dark (default)', author: 'SpeedPL', builtin: true, colors: { bg: '#090d16', panel: '#111827', 'panel-2': '#182235', text: '#f1f5f9', muted: '#94a3b8', accent: '#3b82f6', good: '#10b981', warn: '#f59e0b', bad: '#ef4444', border: '#243047' } },
+  { id: 'light', name: 'Light', author: 'SpeedPL', builtin: true, colors: { bg: '#f8fafc', panel: '#ffffff', 'panel-2': '#f1f5f9', text: '#0f172a', muted: '#475569', accent: '#2563eb', good: '#059669', warn: '#d97706', bad: '#dc2626', border: '#e2e8f0' } }
+];
+
+async function listThemes() {
+  if (!dbEnabled()) return THEME_STORE;
+  try {
+    if (dbType === 'pg') {
+      const r = await pgPool.query('SELECT id, name, author, colors FROM themes ORDER BY created_at DESC');
+      return r.rows.map((row) => ({ id: row.id, name: row.name, author: row.author, builtin: false, colors: row.colors }));
+    }
+    const [rows] = await mysqlPool.query('SELECT id, name, author, colors FROM themes ORDER BY created_at DESC');
+    return rows.map((row) => ({ id: row.id, name: row.name, author: row.author, builtin: false, colors: typeof row.colors === 'string' ? JSON.parse(row.colors) : row.colors }));
+  } catch (e) {
+    console.error('listThemes failed:', e.message);
+    return THEME_STORE;
+  }
+}
+
+async function saveTheme(theme) {
+  if (!dbEnabled()) { THEME_STORE.push(theme); return theme; }
+  try {
+    if (dbType === 'pg') {
+      await pgPool.query('INSERT INTO themes (id, name, author, colors) VALUES ($1,$2,$3,$4)', [theme.id, theme.name, theme.author, theme.colors]);
+    } else {
+      await mysqlPool.query('INSERT INTO themes (id, name, author, colors) VALUES (?,?,?,?)', [theme.id, theme.name, theme.author, JSON.stringify(theme.colors)]);
+    }
+    return theme;
+  } catch (e) {
+    console.error('saveTheme failed:', e.message);
+    THEME_STORE.push(theme);
+    return theme;
+  }
+}
+
+app.get('/api/themes', async (req, res) => {
+  const themes = await listThemes();
+  // include builtins when using DB
+  if (dbEnabled()) {
+    const builtins = THEME_STORE.filter((t) => t.builtin);
+    return res.json({ themes: [...builtins, ...themes] });
+  }
+  res.json({ themes: THEME_STORE });
+});
+
+app.post('/api/themes', async (req, res) => {
+  const b = req.body || {};
+  const name = String(b.name || '').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'Theme name is required.' });
+  const colors = b.colors && typeof b.colors === 'object' ? b.colors : null;
+  if (!colors) return res.status(400).json({ error: 'Colors object is required.' });
+  const theme = {
+    id: 'custom_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+    name,
+    author: String(b.author || 'Anonymous').trim().slice(0, 40),
+    builtin: false,
+    colors
+  };
+  await saveTheme(theme);
+  res.status(201).json({ theme });
+});
+
+app.post('/api/generate-theme', async (req, res) => {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey || apiKey === '<your_api_key_here>') {
+    return res.status(503).json({ error: 'GROQ_API_KEY nie jest skonfigurowany.' });
+  }
+  const prompt = String((req.body && req.body.prompt) || '').trim().slice(0, 500);
+  if (!prompt) return res.status(400).json({ error: 'Prompt is required.' });
+
+  const Groq = require('groq-sdk');
+  const { resolveGroqBaseUrl } = require('./lib/groq');
+  const baseUrl = resolveGroqBaseUrl(process.env.GROQ_API_URL);
+  const groq = new Groq({ apiKey, baseURL: baseUrl, timeout: 30000, maxRetries: 1 });
+
+  const tools = [{
+    type: 'function',
+    function: {
+      name: 'create_theme',
+      description: 'Create a UI theme by providing CSS color values.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Theme name' },
+          colors: {
+            type: 'object',
+            properties: {
+              bg: { type: 'string' }, panel: { type: 'string' }, 'panel-2': { type: 'string' },
+              text: { type: 'string' }, muted: { type: 'string' }, accent: { type: 'string' },
+              good: { type: 'string' }, warn: { type: 'string' }, bad: { type: 'string' }, border: { type: 'string' }
+            },
+            required: ['bg', 'panel', 'text', 'accent']
+          }
+        },
+        required: ['name', 'colors']
+      }
+    }
+  }];
+
+  try {
+    const completion = await groq.chat.completions.create({
+      model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+      messages: [
+        { role: 'system', content: 'You are a UI theme designer. When asked, call create_theme with a cohesive color palette.' },
+        { role: 'user', content: prompt }
+      ],
+      tools,
+      tool_choice: 'auto',
+      temperature: 0.7,
+      max_tokens: 400
+    });
+    const toolCall = completion?.choices?.[0]?.message?.tool_calls?.[0];
+    if (!toolCall) return res.status(502).json({ error: 'AI did not return a theme.' });
+    const args = JSON.parse(toolCall.function.arguments || '{}');
+    const theme = {
+      id: 'ai_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+      name: String(args.name || 'AI Theme').slice(0, 60),
+      author: 'Groq AI',
+      builtin: false,
+      colors: args.colors || {}
+    };
+    await saveTheme(theme);
+    res.json({ theme });
+  } catch (err) {
+    res.status(502).json({ error: err.message || 'Theme generation failed.' });
   }
 });
 
