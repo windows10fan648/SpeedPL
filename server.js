@@ -580,9 +580,10 @@ app.delete('/api/themes/:id', async (req, res) => {
 });
 
 app.get('/api/theme-suggestions', async (req, res) => {
+  const fallback = ['Cyberpunk neon purple on black', 'Soft pastel sunrise', 'Ocean teal and sand', 'Retro 80s synthwave', 'Minimal monochrome gray'];
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey || apiKey === '<your_api_key_here>') {
-    return res.status(503).json({ error: 'GROQ_API_KEY nie jest skonfigurowany.' });
+    return res.json({ suggestions: fallback });
   }
   const Groq = require('groq-sdk');
   const { resolveGroqBaseUrl } = require('./lib/groq');
@@ -592,11 +593,12 @@ app.get('/api/theme-suggestions', async (req, res) => {
     const completion = await groq.chat.completions.create({
       model: 'openai/gpt-oss-20b',
       messages: [
-        { role: 'system', content: 'Return a JSON array of 5 short creative theme prompt ideas for a website UI. Output only JSON.' },
+        { role: 'system', content: 'Return a JSON array of 5 short creative theme prompt ideas for a website UI. Output only JSON array of strings.' },
         { role: 'user', content: 'Give 5 theme suggestions.' }
       ],
       temperature: 0.9,
-      max_tokens: 200
+      max_tokens: 200,
+      include_reasoning: false
     });
     const content = completion?.choices?.[0]?.message?.content || '[]';
     let suggestions = [];
@@ -604,10 +606,10 @@ app.get('/api/theme-suggestions', async (req, res) => {
       const match = content.match(/\[[\s\S]*\]/);
       suggestions = match ? JSON.parse(match[0]) : [];
     } catch (e) { suggestions = []; }
-    if (!Array.isArray(suggestions)) suggestions = [];
-    res.json({ suggestions: suggestions.slice(0, 5) });
+    if (!Array.isArray(suggestions) || !suggestions.length) suggestions = fallback;
+    res.json({ suggestions: suggestions.slice(0, 5).map(String) });
   } catch (err) {
-    res.status(502).json({ error: err.message || 'Failed' });
+    res.json({ suggestions: fallback });
   }
 });
 
