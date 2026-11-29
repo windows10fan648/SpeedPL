@@ -586,6 +586,7 @@ app.post('/api/generate-theme', async (req, res) => {
   }
   const prompt = String((req.body && req.body.prompt) || '').trim().slice(0, 500);
   if (!prompt) return res.status(400).json({ error: 'Prompt is required.' });
+  const model = String((req.body && req.body.model) || process.env.GROQ_FALLBACK_MODEL || 'qwen/qwen3.8-27b');
 
   const Groq = require('groq-sdk');
   const { resolveGroqBaseUrl } = require('./lib/groq');
@@ -618,9 +619,9 @@ app.post('/api/generate-theme', async (req, res) => {
 
   try {
     const completion = await groq.chat.completions.create({
-      model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+      model: model,
       messages: [
-        { role: 'system', content: 'You are a UI theme designer. When asked, call create_theme with a cohesive color palette.' },
+        { role: 'system', content: 'You are a UI theme designer. The website uses CSS variables: --bg, --panel, --panel-2, --text, --muted, --accent, --good, --warn, --bad, --border. Built-in Dark theme colors: bg #090d16, panel #111827, panel-2 #182235, text #f1f5f9, muted #94a3b8, accent #3b82f6, good #10b981, warn #f59e0b, bad #ef4444, border #243047. Built-in Light theme colors: bg #f8fafc, panel #ffffff, panel-2 #f1f5f9, text #0f172a, muted #475569, accent #2563eb, good #059669, warn #d97706, bad #dc2626, border #e2e8f0. When asked, call create_theme with a cohesive color palette using these variables.' },
         { role: 'user', content: prompt }
       ],
       tools,

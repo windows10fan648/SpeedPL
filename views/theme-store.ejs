@@ -69,6 +69,10 @@
         <h2>Generate with AI</h2>
       </div>
       <div class="ai-controls">
+        <select id="themeModel" class="lang-select">
+          <option value="qwen/qwen3.8-27b">qwen/qwen3.8-27b (default)</option>
+          <option value="openai/gpt-oss-20b">openai/gpt-oss-20b</option>
+        </select>
         <input type="text" id="themePrompt" class="text-input" placeholder="e.g. cyberpunk neon purple on black">
         <button id="genThemeBtn" class="btn primary">Generate</button>
       </div>
@@ -174,7 +178,8 @@
       const prompt = document.getElementById('themePrompt').value.trim();
       const status = document.getElementById('genStatus');
       status.textContent = 'Generating...';
-      const res = await fetch('/api/generate-theme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
+      const model = document.getElementById('themeModel').value;
+      const res = await fetch('/api/generate-theme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, model }) });
       const data = await res.json();
       if (res.ok && data.theme) {
         status.textContent = 'Generated: ' + data.theme.name;
