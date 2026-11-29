@@ -564,6 +564,21 @@ app.post('/api/themes', async (req, res) => {
   res.status(201).json({ theme });
 });
 
+app.delete('/api/themes/:id', async (req, res) => {
+  const id = String(req.params.id || '');
+  if (!id) return res.status(400).json({ error: 'Missing id.' });
+  // remove from in-memory
+  const idx = THEME_STORE.findIndex((t) => t.id === id);
+  if (idx !== -1) THEME_STORE.splice(idx, 1);
+  if (dbEnabled()) {
+    try {
+      if (dbType === 'pg') await pgPool.query('DELETE FROM themes WHERE id = $1', [id]);
+      else await mysqlPool.query('DELETE FROM themes WHERE id = ?', [id]);
+    } catch (e) { console.error('delete theme failed:', e.message); }
+  }
+  res.json({ ok: true });
+});
+
 app.post('/api/generate-theme', async (req, res) => {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey || apiKey === '<your_api_key_here>') {

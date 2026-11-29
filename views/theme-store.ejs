@@ -134,8 +134,16 @@
       for (const th of data.themes) {
         const row = document.createElement('div');
         row.className = 'use-case-row';
-        row.innerHTML = `<span class="use-case-title">${th.name}</span><span class="use-case-status">${th.author || ''}</span><span class="use-case-reason"><button class="btn btn-sm" data-id="${th.id}">Apply</button></span>`;
-        row.querySelector('button').addEventListener('click', () => applyCustomTheme(th));
+        const delBtn = th.builtin ? '' : `<button class="btn btn-sm danger-ghost" data-del="${th.id}">Delete</button>`;
+        row.innerHTML = `<span class="use-case-title">${th.name}</span><span class="use-case-status">${th.author || ''}</span><span class="use-case-reason"><button class="btn btn-sm" data-id="${th.id}">Apply</button> ${delBtn}</span>`;
+        row.querySelector('[data-id]').addEventListener('click', () => applyCustomTheme(th));
+        const db = row.querySelector('[data-del]');
+        if (db) db.addEventListener('click', async () => {
+          await fetch('/api/themes/' + th.id, { method: 'DELETE' });
+          // if deleted theme was applied, revert
+          try { const ct = JSON.parse(localStorage.getItem('speedpl_custom_theme') || 'null'); if (ct && ct.id === th.id) { localStorage.removeItem('speedpl_custom_theme'); const st = document.getElementById('customThemeStyle'); if (st) st.remove(); } } catch(e){}
+          await loadThemes();
+        });
         list.appendChild(row);
       }
     }
