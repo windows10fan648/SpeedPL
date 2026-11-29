@@ -83,7 +83,7 @@
       <div class="panel-header-inline">
         <h2>AI Suggestions</h2>
       </div>
-      <div id="suggestions" class="use-case-list"></div>
+      <div id="suggestions" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
     </section>
 
     <section class="panel">
@@ -207,7 +207,7 @@
         const btn = document.createElement('button');
         btn.className = 'btn btn-sm secondary';
         btn.textContent = s;
-        btn.style.margin = '4px';
+        btn.style.borderRadius = '999px';
         btn.addEventListener('click', () => { document.getElementById('themePrompt').value = s; });
         box.appendChild(btn);
       }
