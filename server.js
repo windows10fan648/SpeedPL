@@ -579,6 +579,38 @@ app.delete('/api/themes/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+app.get('/api/theme-suggestions', async (req, res) => {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey || apiKey === '<your_api_key_here>') {
+    return res.status(503).json({ error: 'GROQ_API_KEY nie jest skonfigurowany.' });
+  }
+  const Groq = require('groq-sdk');
+  const { resolveGroqBaseUrl } = require('./lib/groq');
+  const baseUrl = resolveGroqBaseUrl(process.env.GROQ_API_URL);
+  const groq = new Groq({ apiKey, baseURL: baseUrl, timeout: 30000, maxRetries: 1 });
+  try {
+    const completion = await groq.chat.completions.create({
+      model: 'openai/gpt-oss-20b',
+      messages: [
+        { role: 'system', content: 'Return a JSON array of 5 short creative theme prompt ideas for a website UI. Output only JSON.' },
+        { role: 'user', content: 'Give 5 theme suggestions.' }
+      ],
+      temperature: 0.9,
+      max_tokens: 200
+    });
+    const content = completion?.choices?.[0]?.message?.content || '[]';
+    let suggestions = [];
+    try {
+      const match = content.match(/\[[\s\S]*\]/);
+      suggestions = match ? JSON.parse(match[0]) : [];
+    } catch (e) { suggestions = []; }
+    if (!Array.isArray(suggestions)) suggestions = [];
+    res.json({ suggestions: suggestions.slice(0, 5) });
+  } catch (err) {
+    res.status(502).json({ error: err.message || 'Failed' });
+  }
+});
+
 app.post('/api/generate-theme', async (req, res) => {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey || apiKey === '<your_api_key_here>') {
