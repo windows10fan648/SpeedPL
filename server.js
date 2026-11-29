@@ -660,7 +660,7 @@ app.post('/api/generate-theme', async (req, res) => {
       tool_choice: 'auto',
       temperature: 0.7,
       max_tokens: 400,
-      ...( /qwen/i.test(model) ? { reasoning_effort: 'xhigh' } : {} )
+      ...( /qwen/i.test(model) ? { reasoning_effort: 'high' } : { include_reasoning: false } )
     });
     const toolCall = completion?.choices?.[0]?.message?.tool_calls?.[0];
     if (!toolCall) return res.status(502).json({ error: 'AI did not return a theme.' });
