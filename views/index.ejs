@@ -21,6 +21,17 @@
         var resolved = theme;
         if (theme === 'system') resolved = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', resolved);
+        try {
+          var ct = localStorage.getItem('speedpl_custom_theme');
+          if (ct) {
+            var t = JSON.parse(ct);
+            var vars = Object.entries(t.colors || {}).map(function(e){ return '--' + e[0] + ': ' + e[1] + ';'; }).join(' ');
+            var st = document.createElement('style');
+            st.id = 'customThemeStyle';
+            st.textContent = ':root { ' + vars + ' }';
+            document.head.appendChild(st);
+          }
+        } catch (e2) {}
       } catch (e) {}
     })();
   </script>
@@ -36,6 +47,7 @@
         <a href="/history" class="nav-link" data-i18n="navHistory">Historia</a>
       </nav>
       <div class="topbar-actions">
+        <a href="/theme-store" class="btn secondary btn-sm">Theme Store</a>
         <select id="themeSelect" class="theme-select" aria-label="Theme">
           <option value="system">System</option>
           <option value="dark">Dark</option>

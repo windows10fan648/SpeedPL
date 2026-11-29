@@ -92,7 +92,7 @@
     const THEME_KEY = 'speedpl_theme';
     const CUSTOM_THEME_KEY = 'speedpl_custom_theme';
     function resolveTheme(t) { if (t === 'light' || t === 'dark') return t; try { return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; } catch(e){return 'dark';} }
-    function applyTheme(t) { const chosen = t || 'system'; localStorage.setItem(THEME_KEY, chosen); const resolved = resolveTheme(chosen === 'system' ? 'system' : chosen); document.documentElement.setAttribute('data-theme', resolved); const sel = document.getElementById('themeSelect'); if (sel) sel.value = chosen; }
+    function applyTheme(t) { const chosen = t || 'system'; localStorage.setItem(THEME_KEY, chosen); const resolved = resolveTheme(chosen === 'system' ? 'system' : chosen); document.documentElement.setAttribute('data-theme', resolved); const st = document.getElementById('customThemeStyle'); if (st) st.remove(); localStorage.removeItem('speedpl_custom_theme'); const sel = document.getElementById('themeSelect'); if (sel) sel.value = chosen; }
     document.getElementById('themeSelect')?.addEventListener('change', (e) => applyTheme(e.target.value));
 
     async function loadThemes() {
@@ -115,7 +115,7 @@
       if (!style) { style = document.createElement('style'); style.id = 'customThemeStyle'; document.head.appendChild(style); }
       const vars = Object.entries(colors).map(([k,v]) => `--${k}: ${v};`).join(' ');
       style.textContent = `:root { ${vars} }`;
-      localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(th));
+      localStorage.setItem('speedpl_custom_theme', JSON.stringify(th));
     }
 
     document.getElementById('createThemeBtn').addEventListener('click', async () => {
