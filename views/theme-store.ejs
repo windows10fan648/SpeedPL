@@ -111,6 +111,25 @@
       </div>
       <div id="themeList" class="use-case-list"></div>
     </section>
+
+    <section class="panel">
+      <div class="panel-header-inline">
+        <div>
+          <h2>Connect AI Agents (MCP + OAuth 2.1)</h2>
+          <p class="meta-line">Let ChatGPT, Claude, or Gemini design and publish themes with their own agent name as author.</p>
+        </div>
+      </div>
+      <div class="controls-grid">
+        <div class="field field-full">
+          <label for="mcpEndpointInput">MCP Streamable HTTP Endpoint (OAuth 2.1)</label>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input id="mcpEndpointInput" class="text-input mono" readonly value="">
+            <button id="copyMcpUrlBtn" class="btn secondary btn-sm" type="button">Copy URL</button>
+          </div>
+          <small class="field-hint mono" id="mcpDiscoveryHint"></small>
+        </div>
+      </div>
+    </section>
   </main>
   <script src="/vendor/i18n.js"></script>
   <script>
@@ -137,33 +156,70 @@
     document.getElementById('langSelect')?.addEventListener('change', (e) => applyLanguage(e.target.value));
     applyLanguage(currentLang);
 
+    const ALLOWED_CSS_KEYS = new Set(['bg', 'panel', 'panel-2', 'panel-hover', 'text', 'muted', 'accent', 'accent-hover', 'good', 'warn', 'bad', 'border', 'border-strong']);
+    const SAFE_HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
     async function loadThemes() {
       const res = await fetch('/api/themes');
       const data = await res.json();
       const list = document.getElementById('themeList');
       list.innerHTML = '';
-      for (const th of data.themes) {
+      for (const th of (data.themes || [])) {
         const row = document.createElement('div');
         row.className = 'use-case-row';
-        const delBtn = th.builtin ? '' : `<button class="btn btn-sm danger-ghost" data-del="${th.id}">Delete</button>`;
-        row.innerHTML = `<span class="use-case-title">${th.name}</span><span class="use-case-status">${th.author || ''}</span><span class="use-case-reason"><button class="btn btn-sm" data-id="${th.id}">Apply</button> ${delBtn}</span>`;
-        row.querySelector('[data-id]').addEventListener('click', () => applyCustomTheme(th));
-        const db = row.querySelector('[data-del]');
-        if (db) db.addEventListener('click', async () => {
-          await fetch('/api/themes/' + th.id, { method: 'DELETE' });
-          // if deleted theme was applied, revert
-          try { const ct = JSON.parse(localStorage.getItem('speedpl_custom_theme') || 'null'); if (ct && ct.id === th.id) { localStorage.removeItem('speedpl_custom_theme'); const st = document.getElementById('customThemeStyle'); if (st) st.remove(); } } catch(e){}
-          await loadThemes();
-        });
+
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'use-case-title';
+        titleSpan.textContent = th.name || 'Untitled';
+
+        const authorSpan = document.createElement('span');
+        authorSpan.className = 'use-case-status';
+        authorSpan.textContent = th.author || '';
+
+        const actionsSpan = document.createElement('span');
+        actionsSpan.className = 'use-case-reason';
+
+        const applyBtn = document.createElement('button');
+        applyBtn.className = 'btn btn-sm';
+        applyBtn.type = 'button';
+        applyBtn.textContent = 'Apply';
+        applyBtn.addEventListener('click', () => applyCustomTheme(th));
+        actionsSpan.appendChild(applyBtn);
+
+        if (!th.builtin) {
+          actionsSpan.appendChild(document.createTextNode(' '));
+          const delBtn = document.createElement('button');
+          delBtn.className = 'btn btn-sm danger-ghost';
+          delBtn.type = 'button';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async () => {
+            await fetch('/api/themes/' + encodeURIComponent(th.id), { method: 'DELETE' });
+            try {
+              const ct = JSON.parse(localStorage.getItem('speedpl_custom_theme') || 'null');
+              if (ct && ct.id === th.id) {
+                localStorage.removeItem('speedpl_custom_theme');
+                const st = document.getElementById('customThemeStyle');
+                if (st) st.remove();
+              }
+            } catch(e){}
+            await loadThemes();
+          });
+          actionsSpan.appendChild(delBtn);
+        }
+
+        row.appendChild(titleSpan);
+        row.appendChild(authorSpan);
+        row.appendChild(actionsSpan);
         list.appendChild(row);
       }
     }
 
     function applyCustomTheme(th) {
       const colors = th.colors || {};
+      const safeEntries = Object.entries(colors).filter(([k, v]) => ALLOWED_CSS_KEYS.has(k) && SAFE_HEX_RE.test(String(v)));
       let style = document.getElementById('customThemeStyle');
       if (!style) { style = document.createElement('style'); style.id = 'customThemeStyle'; document.head.appendChild(style); }
-      const vars = Object.entries(colors).map(([k,v]) => `--${k}: ${v};`).join(' ');
+      const vars = safeEntries.map(([k,v]) => `--${k}: ${v};`).join(' ');
       style.textContent = `:root { ${vars} }`;
       localStorage.setItem('speedpl_custom_theme', JSON.stringify(th));
     }
@@ -212,6 +268,27 @@
         box.appendChild(btn);
       }
     }
+
+    (function initMcpPanel() {
+      const origin = window.location.origin;
+      const mcpUrl = origin + '/mcp';
+      const input = document.getElementById('mcpEndpointInput');
+      const hint = document.getElementById('mcpDiscoveryHint');
+      const copyBtn = document.getElementById('copyMcpUrlBtn');
+      if (input) input.value = mcpUrl;
+      if (hint) {
+        hint.textContent = 'SSE fallback: ' + origin + '/sse · OAuth Discovery: ' + origin + '/.well-known/oauth-protected-resource/mcp';
+      }
+      if (copyBtn) {
+        copyBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(mcpUrl);
+            copyBtn.textContent = 'Copied!';
+            setTimeout(() => { copyBtn.textContent = 'Copy URL'; }, 1500);
+          } catch (e) {}
+        });
+      }
+    })();
 
     loadThemes();
     loadSuggestions();

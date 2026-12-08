@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpeedPL MCP — Authorize AI Agent</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090d16'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('speedpl_theme') || 'system';
+        var resolved = theme === 'system'
+          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : theme;
+        document.documentElement.setAttribute('data-theme', resolved);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand-wordmark">SpeedPL</a>
+      <div class="topbar-actions">
+        <a href="/theme-store" class="btn secondary btn-sm">Theme Store</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="max-width: 620px; padding-top: 40px;">
+    <section class="panel">
+      <div class="panel-header-inline">
+        <div>
+          <h1 style="margin: 0 0 6px; font-size: 22px;">Authorize SpeedPL MCP Access</h1>
+          <p class="meta-line" style="margin: 0;">
+            <span><%= agentInfo.platformLabel %></span>
+            <span aria-hidden="true">·</span>
+            <span class="mono"><%= redirectHost %></span>
+          </p>
+        </div>
+      </div>
+
+      <p style="margin-top: 16px; color: var(--muted);">
+        <strong style="color: var(--text);"><%= clientName %></strong> is requesting OAuth 2.1 access to the SpeedPL Theme Store MCP server.
+      </p>
+
+      <div class="use-case-list" style="margin: 16px 0;">
+        <% if (scopes.includes('themes:read')) { %>
+          <div class="use-case-row">
+            <span class="use-case-title mono">themes:read</span>
+            <span class="use-case-status good">Allowed</span>
+            <span class="use-case-reason">Read SpeedPL themes and CSS palette variables</span>
+          </div>
+        <% } %>
+        <% if (scopes.includes('themes:write')) { %>
+          <div class="use-case-row">
+            <span class="use-case-title mono">themes:write</span>
+            <span class="use-case-status good">Allowed</span>
+            <span class="use-case-reason">Create and delete custom themes in the SpeedPL Theme Store</span>
+          </div>
+        <% } %>
+      </div>
+
+      <% if (resource) { %>
+        <p class="field-hint mono" style="margin-bottom: 16px;">Resource: <%= resource %></p>
+      <% } %>
+
+      <form method="POST" action="/authorize/decision">
+        <input type="hidden" name="tx" value="<%= txId %>">
+        <input type="hidden" name="csrf" value="<%= csrfToken %>">
+
+        <div class="field" style="margin-bottom: 18px;">
+          <label for="authorNameInput">Default Author Attribution (optional)</label>
+          <input
+            id="authorNameInput"
+            name="author_name"
+            type="text"
+            maxlength="40"
+            class="text-input"
+            value="<%= suggestedAuthor %>"
+            placeholder="e.g. ChatGPT, Claude, Gemini"
+          >
+          <small class="field-hint">
+            Used when the AI agent creates a theme without specifying its own author name. Agents can also pass their own name directly.
+          </small>
+        </div>
+
+        <div class="actions" style="justify-content: flex-end; gap: 10px;">
+          <button type="submit" name="decision" value="deny" class="btn secondary">Deny</button>
+          <button type="submit" name="decision" value="approve" class="btn primary">Authorize <%= clientName %></button>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

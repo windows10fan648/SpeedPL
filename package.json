@@ -6,8 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "build": "node --check server.js && node --check lib/groq.js && node --check lib/diagnostics.js && node --check lib/i18n.js",
-    "lint": "node --check server.js && node --check lib/groq.js && node --check lib/diagnostics.js && node --check lib/i18n.js && node --check public/js/speedtest.js && node --check public/js/history.js",
+    "build": "node --check server.js && node --check lib/groq.js && node --check lib/diagnostics.js && node --check lib/i18n.js && node --check lib/themes.js && node --check lib/mcp-oauth.js && node --check lib/mcp.js",
+    "lint": "node --check server.js && node --check lib/groq.js && node --check lib/diagnostics.js && node --check lib/i18n.js && node --check lib/themes.js && node --check lib/mcp-oauth.js && node --check lib/mcp.js && node --check public/js/speedtest.js && node --check public/js/history.js",
     "test": "node --test"
   },
   "keywords": [
@@ -19,13 +19,15 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "chart.js": "^4.6.1",
     "ejs": "^7.0.2",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "groq-sdk": "^1.6.0",
     "mysql2": "^3.24.6",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=18"

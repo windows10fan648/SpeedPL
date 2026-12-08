@@ -33,6 +33,9 @@ const {
   formatGroqError,
   analyzeWithGroq
 } = require('./lib/groq');
+const { createThemeStore } = require('./lib/themes');
+const { createMcpOAuth } = require('./lib/mcp-oauth');
+const { createMcpRouter } = require('./lib/mcp');
 
 const app = express();
 app.set('view engine', 'ejs');
@@ -113,6 +116,12 @@ if (pgUrl) {
         colors JSONB,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `)).then(() => pgPool.query(`
+      CREATE TABLE IF NOT EXISTS oauth_clients (
+        client_id TEXT PRIMARY KEY,
+        client_data JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
     `)).then(() => { dbReady = true; })
       .catch((err) => { console.error('Database init failed:', err.message); });
   } catch (err) {
@@ -161,7 +170,9 @@ if (pgUrl) {
           download_bytes BIGINT NULL,
           upload_bytes BIGINT NULL
         )
-       `).then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS themes (id VARCHAR(128) PRIMARY KEY, name VARCHAR(128) NOT NULL, author VARCHAR(64), colors JSON, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`)).then(() => { dbReady = true; })
+       `).then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS themes (id VARCHAR(128) PRIMARY KEY, name VARCHAR(128) NOT NULL, author VARCHAR(64), colors JSON, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`))
+        .then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS oauth_clients (client_id VARCHAR(255) PRIMARY KEY, client_data JSON NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`))
+        .then(() => { dbReady = true; })
         .catch((err) => { console.error('Database init failed:', err.message); });
     } catch (err) {
       console.error('Database config failed:', err.message);
@@ -501,80 +512,49 @@ app.delete('/api/history', historyWriteLimiter, async (req, res) => {
 });
 
 // ---- Theme store (DB-backed when available, otherwise in-memory) ----
-const THEME_STORE = [
-  { id: 'dark', name: 'Dark (default)', author: 'SpeedPL', builtin: true, colors: { bg: '#090d16', panel: '#111827', 'panel-2': '#182235', text: '#f1f5f9', muted: '#94a3b8', accent: '#3b82f6', good: '#10b981', warn: '#f59e0b', bad: '#ef4444', border: '#243047' } },
-  { id: 'light', name: 'Light', author: 'SpeedPL', builtin: true, colors: { bg: '#f8fafc', panel: '#ffffff', 'panel-2': '#f1f5f9', text: '#0f172a', muted: '#475569', accent: '#2563eb', good: '#059669', warn: '#d97706', bad: '#dc2626', border: '#e2e8f0' } }
-];
+const themeStore = createThemeStore({
+  dbEnabled,
+  getDbType: () => dbType,
+  getPgPool: () => pgPool,
+  getMysqlPool: () => mysqlPool
+});
 
-async function listThemes() {
-  if (!dbEnabled()) return THEME_STORE;
-  try {
-    if (dbType === 'pg') {
-      const r = await pgPool.query('SELECT id, name, author, colors FROM themes ORDER BY created_at DESC');
-      return r.rows.map((row) => ({ id: row.id, name: row.name, author: row.author, builtin: false, colors: row.colors }));
-    }
-    const [rows] = await mysqlPool.query('SELECT id, name, author, colors FROM themes ORDER BY created_at DESC');
-    return rows.map((row) => ({ id: row.id, name: row.name, author: row.author, builtin: false, colors: typeof row.colors === 'string' ? JSON.parse(row.colors) : row.colors }));
-  } catch (e) {
-    console.error('listThemes failed:', e.message);
-    return THEME_STORE;
-  }
-}
+const mcpOAuth = createMcpOAuth({
+  dbEnabled,
+  getDbType: () => dbType,
+  getPgPool: () => pgPool,
+  getMysqlPool: () => mysqlPool
+});
 
-async function saveTheme(theme) {
-  if (!dbEnabled()) { THEME_STORE.push(theme); return theme; }
-  try {
-    if (dbType === 'pg') {
-      await pgPool.query('INSERT INTO themes (id, name, author, colors) VALUES ($1,$2,$3,$4)', [theme.id, theme.name, theme.author, theme.colors]);
-    } else {
-      await mysqlPool.query('INSERT INTO themes (id, name, author, colors) VALUES (?,?,?,?)', [theme.id, theme.name, theme.author, JSON.stringify(theme.colors)]);
-    }
-    return theme;
-  } catch (e) {
-    console.error('saveTheme failed:', e.message);
-    THEME_STORE.push(theme);
-    return theme;
-  }
-}
+app.use(mcpOAuth.createOAuthRouter());
+app.use(createMcpRouter({ themeStore, oauth: mcpOAuth }));
 
 app.get('/api/themes', async (req, res) => {
-  const themes = await listThemes();
-  // include builtins when using DB
-  if (dbEnabled()) {
-    const builtins = THEME_STORE.filter((t) => t.builtin);
-    return res.json({ themes: [...builtins, ...themes] });
-  }
-  res.json({ themes: THEME_STORE });
+  const themes = await themeStore.listThemes();
+  res.json({ themes });
 });
 
 app.post('/api/themes', async (req, res) => {
   const b = req.body || {};
-  const name = String(b.name || '').trim().slice(0, 60);
-  if (!name) return res.status(400).json({ error: 'Theme name is required.' });
-  const colors = b.colors && typeof b.colors === 'object' ? b.colors : null;
-  if (!colors) return res.status(400).json({ error: 'Colors object is required.' });
-  const theme = {
-    id: 'custom_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
-    name,
-    author: String(b.author || 'Anonymous').trim().slice(0, 40),
-    builtin: false,
-    colors
-  };
-  await saveTheme(theme);
-  res.status(201).json({ theme });
+  try {
+    const theme = await themeStore.saveTheme({
+      idPrefix: 'custom',
+      name: b.name,
+      author: b.author || 'Anonymous',
+      colors: b.colors
+    });
+    res.status(201).json({ theme });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 app.delete('/api/themes/:id', async (req, res) => {
   const id = String(req.params.id || '');
   if (!id) return res.status(400).json({ error: 'Missing id.' });
-  // remove from in-memory
-  const idx = THEME_STORE.findIndex((t) => t.id === id);
-  if (idx !== -1) THEME_STORE.splice(idx, 1);
-  if (dbEnabled()) {
-    try {
-      if (dbType === 'pg') await pgPool.query('DELETE FROM themes WHERE id = $1', [id]);
-      else await mysqlPool.query('DELETE FROM themes WHERE id = ?', [id]);
-    } catch (e) { console.error('delete theme failed:', e.message); }
+  const result = await themeStore.deleteTheme(id);
+  if (!result.deleted && result.reason) {
+    return res.status(400).json({ error: result.reason });
   }
   res.json({ ok: true });
 });
@@ -667,14 +647,12 @@ app.post('/api/generate-theme', async (req, res) => {
     const toolCall = completion?.choices?.[0]?.message?.tool_calls?.[0];
     if (!toolCall) return res.status(502).json({ error: 'AI did not return a theme.' });
     const args = JSON.parse(toolCall.function.arguments || '{}');
-    const theme = {
-      id: 'ai_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
-      name: String(args.name || 'AI Theme').slice(0, 60),
+    const theme = await themeStore.saveTheme({
+      idPrefix: 'ai',
+      name: args.name || 'AI Theme',
       author: 'Groq AI',
-      builtin: false,
       colors: args.colors || {}
-    };
-    await saveTheme(theme);
+    });
     res.json({ theme });
   } catch (err) {
     res.status(502).json({ error: err.message || 'Theme generation failed.' });
@@ -687,6 +665,10 @@ function finiteOrNull(value, integer = false) {
   return integer ? Math.round(n) : n;
 }
 
-app.listen(PORT, HOST, () => {
-  console.log(`SpeedPL listening on http://${HOST}:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, HOST, () => {
+    console.log(`SpeedPL listening on http://${HOST}:${PORT}`);
+  });
+}
+
+module.exports = { app, themeStore, mcpOAuth };
