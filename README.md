@@ -58,4 +58,3 @@ Aplikacja nie tworzy fikcyjnych adresów IP. Domyślnie dostępny jest tylko bie
 - Ping i jitter liczone z rzeczywistych RTT.
 - Latencja pod obciążeniem mierzona podczas transferu.
 - AI analizuje wyniki, ale ich nie zmienia.
-test123
