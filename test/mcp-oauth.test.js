@@ -21,7 +21,17 @@ function parseSseOrJson(text, contentType) {
   return JSON.parse(dataLines[dataLines.length - 1]);
 }
 
-async function runOAuthFlow(baseUrl, { clientName, redirectUri, registeredRedirectUri, useBasicAuth = false }) {
+async function runOAuthFlow(
+  baseUrl,
+  {
+    clientName,
+    redirectUri,
+    registeredRedirectUri,
+    useBasicAuth = false,
+    requestedScope = 'themes:read themes:write',
+    submitScopes = null
+  }
+) {
   const regRes = await fetch(`${baseUrl}/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -46,7 +56,7 @@ async function runOAuthFlow(baseUrl, { clientName, redirectUri, registeredRedire
   authUrl.searchParams.set('code_challenge', challenge);
   authUrl.searchParams.set('code_challenge_method', 'S256');
   authUrl.searchParams.set('state', state);
-  authUrl.searchParams.set('scope', 'themes:read themes:write');
+  authUrl.searchParams.set('scope', requestedScope);
   authUrl.searchParams.set('resource', `${baseUrl}/mcp`);
 
   const consentRes = await fetch(authUrl.href);
@@ -55,6 +65,7 @@ async function runOAuthFlow(baseUrl, { clientName, redirectUri, registeredRedire
   const txMatch = html.match(/name="tx"\s+value="([^"]+)"/);
   const csrfMatch = html.match(/name="csrf"\s+value="([^"]+)"/);
   assert.ok(txMatch && csrfMatch, 'Consent page should embed tx and csrf tokens');
+  assert.match(html, /value="themes:write"/, 'Consent page should offer themes:write permission checkbox');
 
   const form = new URLSearchParams({
     tx: txMatch[1],
@@ -62,6 +73,10 @@ async function runOAuthFlow(baseUrl, { clientName, redirectUri, registeredRedire
     decision: 'approve',
     author_name: ''
   });
+  if (Array.isArray(submitScopes)) {
+    form.set('scopes_submitted', '1');
+    for (const s of submitScopes) form.append('scopes', s);
+  }
   const decisionRes = await fetch(`${baseUrl}/authorize/decision`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -121,6 +136,12 @@ test('SpeedPL MCP OAuth 2.1 discovery, ChatGPT/Claude/Gemini flows, and theme to
     assert.equal(unauthRes.status, 401);
     const wwwAuth = unauthRes.headers.get('www-authenticate') || '';
     assert.match(wwwAuth, /resource_metadata="http:\/\/127\.0\.0\.1:\d+\/\.well-known\/oauth-protected-resource\/mcp"/);
+    assert.match(wwwAuth, /scope="themes:read themes:write"/);
+
+    const unauthSseRes = await fetch(`${baseUrl}/sse`);
+    assert.equal(unauthSseRes.status, 401);
+    const sseWwwAuth = unauthSseRes.headers.get('www-authenticate') || '';
+    assert.match(sseWwwAuth, /scope="themes:read themes:write"/);
 
     // 2. Discovery metadata endpoints (RFC 9728, RFC 8414, OIDC fallback)
     const prmRes = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/mcp`);
@@ -296,6 +317,67 @@ test('SpeedPL MCP OAuth 2.1 discovery, ChatGPT/Claude/Gemini flows, and theme to
     const apiThemes = await apiThemesRes.json();
     assert.ok(apiThemes.themes.some((t) => t.name === 'Claude Amber Dusk' && t.author === 'Claude Opus'));
     assert.ok(apiThemes.themes.some((t) => t.name === 'OpenAI Mint' && t.author === 'ChatGPT'));
+
+    // 7. Client requesting only themes:read can still receive write access when approved on consent
+    const upgradedClaudeAuth = await runOAuthFlow(baseUrl, {
+      clientName: 'Claude',
+      redirectUri: 'https://claude.ai/api/mcp/auth_callback',
+      requestedScope: 'themes:read',
+      submitScopes: ['themes:read', 'themes:write']
+    });
+    assert.equal(upgradedClaudeAuth.tokens.scope, 'themes:read themes:write');
+
+    // 8. Client explicitly restricted to read-only can list themes but cannot create_theme
+    const readOnlyAuth = await runOAuthFlow(baseUrl, {
+      clientName: 'ReadOnlyAgent',
+      redirectUri: 'http://127.0.0.1:45678/callback',
+      requestedScope: 'themes:read',
+      submitScopes: ['themes:read']
+    });
+    assert.equal(readOnlyAuth.tokens.scope, 'themes:read');
+
+    const roListRes = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Authorization: `Bearer ${readOnlyAuth.tokens.access_token}`
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 20,
+        method: 'tools/call',
+        params: { name: 'list_themes', arguments: {} }
+      })
+    });
+    assert.equal(roListRes.status, 200);
+    const roListMsg = parseSseOrJson(await roListRes.text(), roListRes.headers.get('content-type'));
+    assert.equal(roListMsg.result.isError, undefined);
+
+    const roCreateRes = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Authorization: `Bearer ${readOnlyAuth.tokens.access_token}`
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 21,
+        method: 'tools/call',
+        params: {
+          name: 'create_theme',
+          arguments: {
+            name: 'Blocked Theme',
+            colors: { bg: '#000000', panel: '#111111', text: '#ffffff', accent: '#3b82f6' }
+          }
+        }
+      })
+    });
+    assert.equal(roCreateRes.status, 200);
+    const roCreateMsg = parseSseOrJson(await roCreateRes.text(), roCreateRes.headers.get('content-type'));
+    assert.equal(roCreateMsg.result.isError, true);
+    assert.match(roCreateMsg.result.content[0].text, /themes:write/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

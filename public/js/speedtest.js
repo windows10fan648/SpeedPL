@@ -132,7 +132,9 @@ function setGauge(value, unitKey = 'unitMbps', phaseKey = 'phaseIdle', mode = 'd
     valNode.textContent = Number.isFinite(value) && value > 0 ? fmt(value) : '0.00';
   }
   if (arc) {
-    arc.setAttribute('stroke', mode === 'upload' ? 'url(#gaugeUploadGrad)' : 'url(#gaugeDownloadGrad)');
+    const isUpload = mode === 'upload';
+    arc.setAttribute('stroke', isUpload ? 'url(#gaugeUploadGrad)' : 'url(#gaugeDownloadGrad)');
+    arc.classList.toggle('is-upload', isUpload);
     const ratio = unitKey === 'unitMs'
       ? Math.min(1, Math.max(0, (value || 0) / 150))
       : mbpsToGaugeRatio(value || 0);
@@ -728,10 +730,50 @@ async function measureUpload(sizeSpec, streams = 4) {
   return { mbps, bytes: confirmedBytes, loadedLatency };
 }
 
+function colorWithAlpha(color, alpha, fallback) {
+  const value = String(color || '').trim();
+  const hexMatch = value.match(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/);
+  if (hexMatch) {
+    let hex = hexMatch[1];
+    if (hex.length === 3) {
+      hex = hex.split('').map((ch) => ch + ch).join('');
+    }
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  const rgbMatch = value.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (rgbMatch) {
+    return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${alpha})`;
+  }
+  return fallback;
+}
+
+function readChartPalette() {
+  const styles = getComputedStyle(document.documentElement);
+  const accent = styles.getPropertyValue('--accent').trim() || '#3b82f6';
+  const good = styles.getPropertyValue('--good').trim() || '#10b981';
+  const text = styles.getPropertyValue('--text').trim() || '#f3f6fc';
+  const muted = styles.getPropertyValue('--muted').trim() || '#8b9bb4';
+  const border = styles.getPropertyValue('--border').trim() || 'rgba(148, 163, 184, 0.16)';
+  return {
+    accent,
+    accentFill: colorWithAlpha(accent, 0.14, 'rgba(59, 130, 246, 0.14)'),
+    barFill: colorWithAlpha(accent, 0.65, 'rgba(59, 130, 246, 0.65)'),
+    good,
+    goodFill: colorWithAlpha(good, 0.12, 'rgba(16, 185, 129, 0.12)'),
+    text,
+    muted,
+    grid: colorWithAlpha(border, 0.85, border)
+  };
+}
+
 function initChart() {
   const canvas = el('speedChart');
   if (!canvas || typeof Chart === 'undefined') return;
   const ctx = canvas.getContext('2d');
+  const p = readChartPalette();
   state.chart = new Chart(ctx, {
     type: 'line',
     data: {
@@ -740,8 +782,8 @@ function initChart() {
         {
           label: t('chartDlLabel'),
           data: [],
-          borderColor: '#3b82f6',
-          backgroundColor: 'rgba(59, 130, 246, 0.12)',
+          borderColor: p.accent,
+          backgroundColor: p.accentFill,
           borderWidth: 2,
           tension: 0.25,
           fill: true,
@@ -750,8 +792,8 @@ function initChart() {
         {
           label: t('chartUlLabel'),
           data: [],
-          borderColor: '#10b981',
-          backgroundColor: 'rgba(16, 185, 129, 0.1)',
+          borderColor: p.good,
+          backgroundColor: p.goodFill,
           borderWidth: 2,
           tension: 0.25,
           fill: true,
@@ -766,19 +808,19 @@ function initChart() {
       interaction: { mode: 'index', intersect: false },
       scales: {
         x: {
-          title: { display: true, text: t('chartPhaseTime'), color: '#94a3b8' },
-          ticks: { color: '#94a3b8' },
-          grid: { color: 'rgba(36, 48, 71, 0.5)' }
+          title: { display: true, text: t('chartPhaseTime'), color: p.muted },
+          ticks: { color: p.muted },
+          grid: { color: p.grid }
         },
         y: {
           beginAtZero: true,
-          title: { display: true, text: t('unitMbps'), color: '#94a3b8' },
-          ticks: { color: '#94a3b8' },
-          grid: { color: 'rgba(36, 48, 71, 0.5)' }
+          title: { display: true, text: t('unitMbps'), color: p.muted },
+          ticks: { color: p.muted },
+          grid: { color: p.grid }
         }
       },
       plugins: {
-        legend: { labels: { color: '#f1f5f9', boxWidth: 12 } }
+        legend: { labels: { color: p.text, boxWidth: 12 } }
       }
     }
   });
@@ -786,6 +828,14 @@ function initChart() {
 
 function updateChart() {
   if (!state.chart) return;
+  const p = readChartPalette();
+  state.chart.options.scales.x.title.color = p.muted;
+  state.chart.options.scales.x.ticks.color = p.muted;
+  state.chart.options.scales.x.grid.color = p.grid;
+  state.chart.options.scales.y.title.color = p.muted;
+  state.chart.options.scales.y.ticks.color = p.muted;
+  state.chart.options.scales.y.grid.color = p.grid;
+  state.chart.options.plugins.legend.labels.color = p.text;
 
   if (state.chartMode === 'ping') {
     const samples = state.pingSamples || [];
@@ -795,8 +845,8 @@ function updateChart() {
       {
         label: t('chartRttLabel'),
         data: samples.map((v) => Number(v.toFixed(2))),
-        backgroundColor: 'rgba(59, 130, 246, 0.65)',
-        borderColor: '#3b82f6',
+        backgroundColor: p.barFill,
+        borderColor: p.accent,
         borderWidth: 1,
         borderRadius: 4
       }
@@ -819,8 +869,8 @@ function updateChart() {
     {
       label: t('chartDlLabel'),
       data: state.downloadSamples.map((s) => Number(s.mbps.toFixed(2))),
-      borderColor: '#3b82f6',
-      backgroundColor: 'rgba(59, 130, 246, 0.12)',
+      borderColor: p.accent,
+      backgroundColor: p.accentFill,
       borderWidth: 2,
       tension: 0.25,
       fill: true,
@@ -829,8 +879,8 @@ function updateChart() {
     {
       label: t('chartUlLabel'),
       data: state.uploadSamples.map((s) => Number(s.mbps.toFixed(2))),
-      borderColor: '#10b981',
-      backgroundColor: 'rgba(16, 185, 129, 0.1)',
+      borderColor: p.good,
+      backgroundColor: p.goodFill,
       borderWidth: 2,
       tension: 0.25,
       fill: true,
@@ -855,11 +905,14 @@ function renderLocalDiagnostics() {
   const bloatSummary = el('bufferbloatSummary');
   const matrix = el('useCaseMatrix');
 
+  const scaleCells = document.querySelectorAll('#bufferbloatScale .bloat-cell');
+
   if (!state.hasFinishedRun) {
     if (gradeBadge) {
       gradeBadge.textContent = t('gradeLabel', { grade: '--' });
       gradeBadge.className = 'grade-readout mono';
     }
+    scaleCells.forEach((cell) => cell.classList.remove('active'));
     if (bloatSummary) {
       bloatSummary.textContent = t('bloatPrompt');
     }
@@ -870,6 +923,9 @@ function renderLocalDiagnostics() {
   }
 
   const bloat = D.computeBufferbloatGrade(state.ping, state.loadedLatency, state.lang);
+  scaleCells.forEach((cell) => {
+    cell.classList.toggle('active', cell.dataset.grade === bloat.grade);
+  });
   if (gradeBadge) {
     gradeBadge.textContent = t('gradeLabel', { grade: bloat.grade });
     gradeBadge.className = `grade-readout mono ${bloat.status}`;
@@ -1408,6 +1464,7 @@ function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', resolved);
   const sel = el('themeSelect');
   if (sel) sel.value = chosen;
+  updateChart();
 }
 
 function applyLanguage(lang) {

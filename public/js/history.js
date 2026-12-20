@@ -142,6 +142,44 @@ function updateSummaryKPIs(items) {
   }
 }
 
+function colorWithAlpha(color, alpha, fallback) {
+  const value = String(color || '').trim();
+  const hexMatch = value.match(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/);
+  if (hexMatch) {
+    let hex = hexMatch[1];
+    if (hex.length === 3) {
+      hex = hex.split('').map((ch) => ch + ch).join('');
+    }
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  const rgbMatch = value.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (rgbMatch) {
+    return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${alpha})`;
+  }
+  return fallback;
+}
+
+function readChartPalette() {
+  const styles = getComputedStyle(document.documentElement);
+  const accent = styles.getPropertyValue('--accent').trim() || '#3b82f6';
+  const good = styles.getPropertyValue('--good').trim() || '#10b981';
+  const text = styles.getPropertyValue('--text').trim() || '#f3f6fc';
+  const muted = styles.getPropertyValue('--muted').trim() || '#8b9bb4';
+  const border = styles.getPropertyValue('--border').trim() || 'rgba(148, 163, 184, 0.16)';
+  return {
+    accent,
+    accentFill: colorWithAlpha(accent, 0.14, 'rgba(59, 130, 246, 0.14)'),
+    good,
+    goodFill: colorWithAlpha(good, 0.1, 'rgba(16, 185, 129, 0.1)'),
+    text,
+    muted,
+    grid: colorWithAlpha(border, 0.85, border)
+  };
+}
+
 function renderTrendChart(items) {
   const panel = document.getElementById('trendPanel');
   const canvas = document.getElementById('historyChart');
@@ -155,6 +193,7 @@ function renderTrendChart(items) {
   panel.hidden = false;
 
   const locale = t('locale');
+  const p = readChartPalette();
   const labels = chartItems.map((r) => {
     const d = new Date(r.createdAt);
     return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
@@ -171,8 +210,8 @@ function renderTrendChart(items) {
           {
             label: t('chartDlLabel'),
             data: dlData,
-            borderColor: '#3b82f6',
-            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+            borderColor: p.accent,
+            backgroundColor: p.accentFill,
             borderWidth: 2,
             tension: 0.25,
             fill: true
@@ -180,8 +219,8 @@ function renderTrendChart(items) {
           {
             label: t('chartUlLabel'),
             data: ulData,
-            borderColor: '#10b981',
-            backgroundColor: 'rgba(16, 185, 129, 0.08)',
+            borderColor: p.good,
+            backgroundColor: p.goodFill,
             borderWidth: 2,
             tension: 0.25,
             fill: true
@@ -193,19 +232,29 @@ function renderTrendChart(items) {
         maintainAspectRatio: false,
         animation: false,
         scales: {
-          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(36, 48, 71, 0.5)' } },
-          y: { beginAtZero: true, title: { display: true, text: t('unitMbps'), color: '#94a3b8' }, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(36, 48, 71, 0.5)' } }
+          x: { ticks: { color: p.muted }, grid: { color: p.grid } },
+          y: { beginAtZero: true, title: { display: true, text: t('unitMbps'), color: p.muted }, ticks: { color: p.muted }, grid: { color: p.grid } }
         },
-        plugins: { legend: { labels: { color: '#f1f5f9', boxWidth: 12 } } }
+        plugins: { legend: { labels: { color: p.text, boxWidth: 12 } } }
       }
     });
   } else {
     historyChart.data.labels = labels;
     historyChart.data.datasets[0].label = t('chartDlLabel');
     historyChart.data.datasets[0].data = dlData;
+    historyChart.data.datasets[0].borderColor = p.accent;
+    historyChart.data.datasets[0].backgroundColor = p.accentFill;
     historyChart.data.datasets[1].label = t('chartUlLabel');
     historyChart.data.datasets[1].data = ulData;
+    historyChart.data.datasets[1].borderColor = p.good;
+    historyChart.data.datasets[1].backgroundColor = p.goodFill;
+    historyChart.options.scales.x.ticks.color = p.muted;
+    historyChart.options.scales.x.grid.color = p.grid;
     historyChart.options.scales.y.title.text = t('unitMbps');
+    historyChart.options.scales.y.title.color = p.muted;
+    historyChart.options.scales.y.ticks.color = p.muted;
+    historyChart.options.scales.y.grid.color = p.grid;
+    historyChart.options.plugins.legend.labels.color = p.text;
     historyChart.update();
   }
 }
@@ -401,6 +450,7 @@ function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', resolved);
   const sel = document.getElementById('themeSelect');
   if (sel) sel.value = chosen;
+  if (historyLoaded) renderTrendChart(getFilteredItems());
 }
 
 function applyLanguage(lang) {

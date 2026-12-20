@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SpeedPL — Theme Store</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090d16'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
+  <meta name="description" content="Przeglądaj, twórz i stosuj motywy SpeedPL oraz łącz agentów AI przez MCP i OAuth 2.1.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b14'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 17l5-6' stroke='%2310b981' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -12,24 +13,29 @@
   <script>
     (function () {
       try {
-        var key = 'speedpl_lang';
-        var saved = localStorage.getItem(key);
-        var lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
-        document.documentElement.lang = lang;
+        var saved = localStorage.getItem('speedpl_lang');
+        document.documentElement.lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
         var theme = localStorage.getItem('speedpl_theme') || 'system';
-        var resolved = theme === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme;
+        var resolved = theme === 'system'
+          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : theme;
         document.documentElement.setAttribute('data-theme', resolved);
-        try {
-          var ct = localStorage.getItem('speedpl_custom_theme');
-          if (ct) {
-            var t = JSON.parse(ct);
-            var vars = Object.entries(t.colors || {}).map(function(e){ return '--' + e[0] + ': ' + e[1] + ';'; }).join(' ');
+        var ct = localStorage.getItem('speedpl_custom_theme');
+        if (ct) {
+          var allowed = { bg:1, panel:1, 'panel-2':1, 'panel-hover':1, text:1, muted:1, accent:1, 'accent-hover':1, good:1, warn:1, bad:1, border:1, 'border-strong':1 };
+          var hexRe = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+          var t = JSON.parse(ct);
+          var vars = Object.entries((t && t.colors) || {})
+            .filter(function (e) { return allowed[e[0]] && hexRe.test(String(e[1])); })
+            .map(function (e) { return '--' + e[0] + ': ' + e[1] + ';'; })
+            .join(' ');
+          if (vars) {
             var st = document.createElement('style');
             st.id = 'customThemeStyle';
             st.textContent = ':root { ' + vars + ' }';
             document.head.appendChild(st);
           }
-        } catch (e2) {}
+        }
       } catch (e) {}
     })();
   </script>
@@ -37,14 +43,21 @@
 <body data-groq-configured="<%= groqConfigured ? 'true' : 'false' %>" data-db-configured="<%= dbConfigured ? 'true' : 'false' %>">
   <header class="topbar">
     <div class="topbar-inner">
-      <a href="/" class="brand-wordmark">SpeedPL</a>
+      <a href="/" class="brand-wordmark" aria-label="SpeedPL">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="var(--panel-2)" stroke="var(--border-strong)" stroke-width="1"/>
+          <path d="M7.5 22a10.5 10.5 0 1 1 17 0" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M16 17.5l4.8-5.6" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="16" cy="17.5" r="2" fill="var(--text)"/>
+        </svg>
+        <span>SpeedPL</span>
+      </a>
       <nav class="topbar-nav" aria-label="Navigation">
-        <a href="/" class="nav-link" data-i18n="navMeasure">Speed Test</a>
-        <a href="/history" class="nav-link" data-i18n="navHistory">History</a>
+        <a href="/" class="nav-link" data-i18n="navMeasure">Pomiar</a>
+        <a href="/history" class="nav-link" data-i18n="navHistory">Historia</a>
         <a href="/theme-store" class="nav-link active">Theme Store</a>
       </nav>
       <div class="topbar-actions">
-        <a href="/theme-store" class="btn secondary btn-sm" data-i18n="viewHistory">Theme Store</a>
         <select id="themeSelect" class="theme-select" aria-label="Theme">
           <option value="system">System</option>
           <option value="dark">Dark</option>
@@ -58,173 +71,468 @@
       </div>
     </div>
   </header>
+
   <main class="container">
     <section class="page-intro">
-      <h1 data-i18n="historyTitle">Theme Store</h1>
-      <p class="meta-line">Browse, create and apply custom themes. Use AI to generate a theme from a prompt.</p>
+      <div>
+        <h1>Theme Store</h1>
+        <p class="meta-line">
+          <span>Custom palettes with live previews</span>
+          <span aria-hidden="true">·</span>
+          <span>AI generator</span>
+          <span aria-hidden="true">·</span>
+          <span>MCP + OAuth 2.1 agent publishing</span>
+        </p>
+      </div>
+      <button id="resetThemeBtn" class="btn secondary btn-sm" type="button">Reset to default</button>
+    </section>
+
+    <section class="store-top-grid">
+      <div class="panel">
+        <div class="panel-header-inline">
+          <div>
+            <h2>Generate with AI</h2>
+            <p class="meta-line">Describe a palette mood and let the model craft and apply it.</p>
+          </div>
+        </div>
+        <div class="ai-prompt-row">
+          <input type="text" id="themePrompt" class="text-input" placeholder="e.g. Tokyo night rain with electric cyan">
+          <button id="genThemeBtn" class="btn primary" type="button">Generate</button>
+        </div>
+        <div class="field">
+          <label for="themeModel">Model</label>
+          <select id="themeModel">
+            <option value="qwen/qwen3.8-27b">qwen/qwen3.8-27b (default)</option>
+            <option value="openai/gpt-oss-20b">openai/gpt-oss-20b</option>
+          </select>
+        </div>
+        <div class="prompt-ideas" id="suggestions" aria-label="Prompt suggestions"></div>
+        <div id="genStatus" class="field-hint mono" style="margin-top: 10px;" aria-live="polite"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header-inline">
+          <div>
+            <h2>Create Theme</h2>
+            <p class="meta-line">Pick four core colors — surfaces, muted ink, and borders derive automatically.</p>
+          </div>
+        </div>
+        <div class="controls-grid">
+          <div class="field">
+            <label for="newThemeName">Theme name</label>
+            <input id="newThemeName" class="text-input" maxlength="60" placeholder="Arctic Slate">
+          </div>
+          <div class="field">
+            <label for="newThemeAuthor">Author</label>
+            <input id="newThemeAuthor" class="text-input" maxlength="40" placeholder="Your name">
+          </div>
+        </div>
+        <div class="color-picker-grid">
+          <div class="color-chip-field">
+            <label for="c_bg">BG</label>
+            <div class="color-input-wrap">
+              <input type="color" id="c_bg" value="#070b14">
+              <span id="hex_bg">#070B14</span>
+            </div>
+          </div>
+          <div class="color-chip-field">
+            <label for="c_panel">Panel</label>
+            <div class="color-input-wrap">
+              <input type="color" id="c_panel" value="#0f1623">
+              <span id="hex_panel">#0F1623</span>
+            </div>
+          </div>
+          <div class="color-chip-field">
+            <label for="c_text">Text</label>
+            <div class="color-input-wrap">
+              <input type="color" id="c_text" value="#f3f6fc">
+              <span id="hex_text">#F3F6FC</span>
+            </div>
+          </div>
+          <div class="color-chip-field">
+            <label for="c_accent">Accent</label>
+            <div class="color-input-wrap">
+              <input type="color" id="c_accent" value="#3b82f6">
+              <span id="hex_accent">#3B82F6</span>
+            </div>
+          </div>
+        </div>
+        <div class="live-preview-strip" id="builderPreview">
+          <div class="live-preview-card" id="builderPreviewCard">
+            <div>
+              <div style="font-size:12.5px; font-weight:600;" id="builderPreviewTitle">SpeedPL Preview</div>
+              <div class="mono" style="font-size:16px; font-weight:700;" id="builderPreviewMetric">942.4 Mb/s</div>
+            </div>
+            <span class="live-preview-cta" id="builderPreviewBtn">Start</span>
+          </div>
+        </div>
+        <div style="margin-top: 14px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+          <span id="createStatus" class="field-hint" aria-live="polite"></span>
+          <button id="createThemeBtn" class="btn secondary" type="button">Publish theme</button>
+        </div>
+      </div>
     </section>
 
     <section class="panel">
-      <div class="panel-header-inline">
-        <h2>Generate with AI</h2>
+      <div class="panel-header-inline wrap">
+        <div>
+          <h2>Available Themes</h2>
+          <p class="meta-line" id="themeCountMeta">Loading theme catalog...</p>
+        </div>
       </div>
-      <div class="ai-controls">
-        <select id="themeModel" class="lang-select">
-          <option value="qwen/qwen3.8-27b">qwen/qwen3.8-27b (default)</option>
-          <option value="openai/gpt-oss-20b">openai/gpt-oss-20b</option>
-        </select>
-        <input type="text" id="themePrompt" class="text-input" placeholder="e.g. cyberpunk neon purple on black">
-        <button id="genThemeBtn" class="btn primary">Generate</button>
-      </div>
-      <div id="genStatus" class="field-hint"></div>
+      <div id="themeList" class="theme-gallery-grid" aria-live="polite"></div>
     </section>
 
     <section class="panel">
-      <div class="panel-header-inline">
-        <h2>AI Suggestions</h2>
-      </div>
-      <div id="suggestions" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-header-inline">
-        <h2>Create theme</h2>
-      </div>
-      <div class="controls-grid">
-        <div class="field"><label>Name</label><input id="newThemeName" class="text-input" placeholder="My theme"></div>
-        <div class="field"><label>Author</label><input id="newThemeAuthor" class="text-input" placeholder="You"></div>
-      </div>
-      <div class="controls-grid" style="margin-top:12px">
-        <div class="field"><label>BG</label><input type="color" id="c_bg" value="#090d16"></div>
-        <div class="field"><label>Panel</label><input type="color" id="c_panel" value="#111827"></div>
-        <div class="field"><label>Text</label><input type="color" id="c_text" value="#f1f5f9"></div>
-        <div class="field"><label>Accent</label><input type="color" id="c_accent" value="#3b82f6"></div>
-      </div>
-      <div style="margin-top:12px">
-        <button id="createThemeBtn" class="btn secondary">Post to store</button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-header-inline">
-        <h2>Available themes</h2>
-      </div>
-      <div id="themeList" class="use-case-list"></div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-header-inline">
+      <div class="panel-header-inline wrap">
         <div>
           <h2>Connect AI Agents (MCP + OAuth 2.1)</h2>
-          <p class="meta-line">Let ChatGPT, Claude, or Gemini design and publish themes with their own agent name as author.</p>
+          <p class="meta-line">ChatGPT, Claude, and Gemini can read, create, and delete themes using their own agent name as author.</p>
+        </div>
+        <div class="segmented" role="tablist" aria-label="AI Client Setup" id="mcpClientTabs">
+          <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-client="chatgpt">ChatGPT</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-client="claude">Claude</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-client="gemini">Gemini</button>
         </div>
       </div>
-      <div class="controls-grid">
-        <div class="field field-full">
-          <label for="mcpEndpointInput">MCP Streamable HTTP Endpoint (OAuth 2.1)</label>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <input id="mcpEndpointInput" class="text-input mono" readonly value="">
-            <button id="copyMcpUrlBtn" class="btn secondary btn-sm" type="button">Copy URL</button>
-          </div>
-          <small class="field-hint mono" id="mcpDiscoveryHint"></small>
+
+      <div class="field">
+        <label for="mcpEndpointInput">MCP Streamable HTTP Endpoint</label>
+        <div class="mcp-endpoint-row">
+          <input id="mcpEndpointInput" class="text-input mono" readonly value="">
+          <button id="copyMcpUrlBtn" class="btn secondary" type="button">Copy URL</button>
         </div>
       </div>
+
+      <div class="mcp-guide-box" id="mcpGuideBox"></div>
+      <div class="mcp-meta-links mono" id="mcpDiscoveryHint"></div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>SpeedPL</span>
+      <span aria-hidden="true">·</span>
+      <a href="/" data-i18n="footerBackToTest">Wróć do testu prędkości</a>
+      <span aria-hidden="true">·</span>
+      <a href="/history" data-i18n="navHistory">Historia</a>
+    </div>
+  </footer>
+
   <script src="/vendor/i18n.js"></script>
   <script>
     /* global SpeedPLI18n */
     const I18n = window.SpeedPLI18n;
     const LANG_KEY = 'speedpl_lang';
-    let currentLang = (function(){ try { var s=localStorage.getItem(LANG_KEY); return (s==='en'||s==='fr')?s:'pl'; } catch(e){return 'pl';} })();
-    function t(k,v){ return I18n.t(currentLang,k,v); }
-
     const THEME_KEY = 'speedpl_theme';
-    function resolveTheme(t) { if (t === 'light' || t === 'dark') return t; try { return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; } catch(e){return 'dark';} }
-    function applyTheme(t) { const chosen = t || 'system'; localStorage.setItem(THEME_KEY, chosen); const resolved = resolveTheme(chosen === 'system' ? 'system' : chosen); document.documentElement.setAttribute('data-theme', resolved); const st = document.getElementById('customThemeStyle'); if (st) st.remove(); localStorage.removeItem('speedpl_custom_theme'); const sel = document.getElementById('themeSelect'); if (sel) sel.value = chosen; }
-    document.getElementById('themeSelect')?.addEventListener('change', (e) => applyTheme(e.target.value));
+    const CUSTOM_THEME_KEY = 'speedpl_custom_theme';
+    const ALLOWED_CSS_KEYS = new Set([
+      'bg', 'panel', 'panel-2', 'panel-hover', 'text', 'muted',
+      'accent', 'accent-hover', 'good', 'warn', 'bad', 'border', 'border-strong'
+    ]);
+    const SAFE_HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+    let currentLang = (function () {
+      try {
+        const s = localStorage.getItem(LANG_KEY);
+        return (s === 'en' || s === 'fr') ? s : 'pl';
+      } catch (e) {
+        return 'pl';
+      }
+    })();
+
+    function t(k, v) { return I18n.t(currentLang, k, v); }
+
+    function safeHex(val, fallback) {
+      const s = String(val || '').trim();
+      return SAFE_HEX_RE.test(s) ? s : fallback;
+    }
+
+    function getActiveCustomThemeId() {
+      try {
+        const ct = JSON.parse(localStorage.getItem(CUSTOM_THEME_KEY) || 'null');
+        return ct && ct.id ? ct.id : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function resolveTheme(val) {
+      if (val === 'light' || val === 'dark') return val;
+      try {
+        return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      } catch (e) {
+        return 'dark';
+      }
+    }
+
+    function applyBaseTheme(val, clearCustom) {
+      const chosen = val || 'system';
+      try { localStorage.setItem(THEME_KEY, chosen); } catch (e) {}
+      document.documentElement.setAttribute('data-theme', resolveTheme(chosen));
+      if (clearCustom) {
+        const st = document.getElementById('customThemeStyle');
+        if (st) st.remove();
+        try { localStorage.removeItem(CUSTOM_THEME_KEY); } catch (e) {}
+      }
+      const sel = document.getElementById('themeSelect');
+      if (sel) sel.value = chosen;
+    }
+
+    function applyCustomTheme(th) {
+      const colors = th.colors || {};
+      const safeEntries = Object.entries(colors).filter(([k, v]) => ALLOWED_CSS_KEYS.has(k) && SAFE_HEX_RE.test(String(v)));
+      if (!safeEntries.length) return;
+      let style = document.getElementById('customThemeStyle');
+      if (!style) {
+        style = document.createElement('style');
+        style.id = 'customThemeStyle';
+        document.head.appendChild(style);
+      }
+      const vars = safeEntries.map(([k, v]) => '--' + k + ': ' + v + ';').join(' ');
+      style.textContent = ':root { ' + vars + ' }';
+      try { localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(th)); } catch (e) {}
+      loadThemes();
+    }
 
     function applyLanguage(lang) {
       currentLang = I18n.normalizeLang(lang);
-      try { localStorage.setItem(LANG_KEY, currentLang); } catch(e){}
+      try { localStorage.setItem(LANG_KEY, currentLang); } catch (e) {}
       document.documentElement.lang = currentLang;
       document.title = 'SpeedPL — Theme Store';
       const sel = document.getElementById('langSelect');
       if (sel) sel.value = currentLang;
-      document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = t(node.dataset.i18n); });
+      document.querySelectorAll('[data-i18n]').forEach((node) => {
+        node.textContent = t(node.dataset.i18n);
+      });
     }
-    document.getElementById('langSelect')?.addEventListener('change', (e) => applyLanguage(e.target.value));
-    applyLanguage(currentLang);
 
-    const ALLOWED_CSS_KEYS = new Set(['bg', 'panel', 'panel-2', 'panel-hover', 'text', 'muted', 'accent', 'accent-hover', 'good', 'warn', 'bad', 'border', 'border-strong']);
-    const SAFE_HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    function syncBuilderPreview() {
+      const bg = safeHex(document.getElementById('c_bg').value, '#070b14');
+      const panel = safeHex(document.getElementById('c_panel').value, '#0f1623');
+      const text = safeHex(document.getElementById('c_text').value, '#f3f6fc');
+      const accent = safeHex(document.getElementById('c_accent').value, '#3b82f6');
+
+      document.getElementById('hex_bg').textContent = bg.toUpperCase();
+      document.getElementById('hex_panel').textContent = panel.toUpperCase();
+      document.getElementById('hex_text').textContent = text.toUpperCase();
+      document.getElementById('hex_accent').textContent = accent.toUpperCase();
+
+      const strip = document.getElementById('builderPreview');
+      const card = document.getElementById('builderPreviewCard');
+      const title = document.getElementById('builderPreviewTitle');
+      const metric = document.getElementById('builderPreviewMetric');
+      const btn = document.getElementById('builderPreviewBtn');
+
+      strip.style.background = bg;
+      card.style.background = panel;
+      title.style.color = text;
+      metric.style.color = accent;
+      btn.style.background = accent;
+    }
 
     async function loadThemes() {
       const res = await fetch('/api/themes');
       const data = await res.json();
+      const themes = Array.isArray(data.themes) ? data.themes : [];
+      const activeId = getActiveCustomThemeId();
+      const countMeta = document.getElementById('themeCountMeta');
+      if (countMeta) {
+        countMeta.textContent = themes.length === 1 ? '1 theme available' : themes.length + ' themes available';
+      }
+
       const list = document.getElementById('themeList');
-      list.innerHTML = '';
-      for (const th of (data.themes || [])) {
-        const row = document.createElement('div');
-        row.className = 'use-case-row';
+      list.textContent = '';
 
-        const titleSpan = document.createElement('span');
-        titleSpan.className = 'use-case-title';
-        titleSpan.textContent = th.name || 'Untitled';
+      for (const th of themes) {
+        const c = th.colors || {};
+        const bg = safeHex(c.bg, '#070b14');
+        const panel = safeHex(c.panel, '#0f1623');
+        const text = safeHex(c.text, '#f3f6fc');
+        const accent = safeHex(c.accent, '#3b82f6');
+        const good = safeHex(c.good, '#10b981');
+        const warn = safeHex(c.warn, '#f59e0b');
+        const bad = safeHex(c.bad, '#ef4444');
+        const isActive = activeId && th.id === activeId;
 
-        const authorSpan = document.createElement('span');
-        authorSpan.className = 'use-case-status';
-        authorSpan.textContent = th.author || '';
+        const card = document.createElement('article');
+        card.className = 'theme-card' + (isActive ? ' is-active' : '');
 
-        const actionsSpan = document.createElement('span');
-        actionsSpan.className = 'use-case-reason';
+        const preview = document.createElement('div');
+        preview.className = 'theme-preview';
+        preview.style.background = bg;
+
+        const previewTop = document.createElement('div');
+        previewTop.className = 'theme-preview-top';
+
+        const word = document.createElement('span');
+        word.className = 'theme-preview-word';
+        word.style.color = text;
+        word.textContent = 'SpeedPL';
+
+        const swatches = document.createElement('div');
+        swatches.className = 'theme-preview-swatches';
+        for (const swColor of [accent, good, warn, bad]) {
+          const sq = document.createElement('span');
+          sq.className = 'swatch-square';
+          sq.style.background = swColor;
+          swatches.appendChild(sq);
+        }
+        previewTop.appendChild(word);
+        previewTop.appendChild(swatches);
+
+        const surface = document.createElement('div');
+        surface.className = 'theme-preview-surface';
+        surface.style.background = panel;
+
+        const metric = document.createElement('span');
+        metric.className = 'theme-preview-metric';
+        metric.style.color = text;
+        metric.textContent = '940';
+
+        const pillBtn = document.createElement('span');
+        pillBtn.className = 'theme-preview-btn';
+        pillBtn.style.background = accent;
+
+        surface.appendChild(metric);
+        surface.appendChild(pillBtn);
+        preview.appendChild(previewTop);
+        preview.appendChild(surface);
+
+        const body = document.createElement('div');
+        body.className = 'theme-card-body';
+
+        const meta = document.createElement('div');
+        meta.className = 'theme-card-meta';
+
+        const titleWrap = document.createElement('div');
+        const titleEl = document.createElement('div');
+        titleEl.className = 'theme-card-title';
+        titleEl.textContent = th.name || 'Untitled';
+        const authorEl = document.createElement('div');
+        authorEl.className = 'theme-card-author';
+        authorEl.textContent = 'by ' + (th.author || 'Unknown') + (th.builtin ? ' · Built-in' : '');
+        titleWrap.appendChild(titleEl);
+        titleWrap.appendChild(authorEl);
+        meta.appendChild(titleWrap);
+
+        if (isActive) {
+          const stateEl = document.createElement('span');
+          stateEl.className = 'theme-card-state';
+          stateEl.textContent = 'Active';
+          meta.appendChild(stateEl);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'theme-card-actions';
 
         const applyBtn = document.createElement('button');
-        applyBtn.className = 'btn btn-sm';
+        applyBtn.className = isActive ? 'btn btn-sm secondary' : 'btn btn-sm primary';
         applyBtn.type = 'button';
-        applyBtn.textContent = 'Apply';
+        applyBtn.textContent = isActive ? 'Applied' : 'Apply';
         applyBtn.addEventListener('click', () => applyCustomTheme(th));
-        actionsSpan.appendChild(applyBtn);
+        actions.appendChild(applyBtn);
 
         if (!th.builtin) {
-          actionsSpan.appendChild(document.createTextNode(' '));
           const delBtn = document.createElement('button');
           delBtn.className = 'btn btn-sm danger-ghost';
           delBtn.type = 'button';
           delBtn.textContent = 'Delete';
           delBtn.addEventListener('click', async () => {
             await fetch('/api/themes/' + encodeURIComponent(th.id), { method: 'DELETE' });
-            try {
-              const ct = JSON.parse(localStorage.getItem('speedpl_custom_theme') || 'null');
-              if (ct && ct.id === th.id) {
-                localStorage.removeItem('speedpl_custom_theme');
-                const st = document.getElementById('customThemeStyle');
-                if (st) st.remove();
-              }
-            } catch(e){}
+            if (getActiveCustomThemeId() === th.id) {
+              applyBaseTheme(document.getElementById('themeSelect').value || 'system', true);
+            }
             await loadThemes();
           });
-          actionsSpan.appendChild(delBtn);
+          actions.appendChild(delBtn);
         }
 
-        row.appendChild(titleSpan);
-        row.appendChild(authorSpan);
-        row.appendChild(actionsSpan);
-        list.appendChild(row);
+        body.appendChild(meta);
+        body.appendChild(actions);
+        card.appendChild(preview);
+        card.appendChild(body);
+        list.appendChild(card);
       }
     }
 
-    function applyCustomTheme(th) {
-      const colors = th.colors || {};
-      const safeEntries = Object.entries(colors).filter(([k, v]) => ALLOWED_CSS_KEYS.has(k) && SAFE_HEX_RE.test(String(v)));
-      let style = document.getElementById('customThemeStyle');
-      if (!style) { style = document.createElement('style'); style.id = 'customThemeStyle'; document.head.appendChild(style); }
-      const vars = safeEntries.map(([k,v]) => `--${k}: ${v};`).join(' ');
-      style.textContent = `:root { ${vars} }`;
-      localStorage.setItem('speedpl_custom_theme', JSON.stringify(th));
+    function renderMcpGuide(clientKey) {
+      const origin = window.location.origin;
+      const mcpUrl = origin + '/mcp';
+      const box = document.getElementById('mcpGuideBox');
+      if (!box) return;
+      box.textContent = '';
+
+      const ol = document.createElement('ol');
+      const stepsByClient = {
+        chatgpt: [
+          ['Open ChatGPT Settings → ', 'Apps & Connectors', ' → Create connector.'],
+          ['Paste the MCP URL: ', mcpUrl, ' and select OAuth authentication.'],
+          ['On the SpeedPL consent screen, keep ', 'themes:write', ' checked to let ChatGPT create and manage themes under its own name.']
+        ],
+        claude: [
+          ['Open Claude Settings → ', 'Integrations / Connectors', ' → Add custom connector.'],
+          ['Enter the MCP URL: ', mcpUrl, ' (OAuth 2.1 + PKCE is discovered automatically).'],
+          ['Verify ', 'themes:read', ' and ', 'themes:write', ' are both checked on the consent page before authorizing.']
+        ],
+        gemini: [
+          ['Add ', mcpUrl, ' as a remote MCP server in Gemini CLI or your Gemini client settings.'],
+          ['Complete the browser OAuth 2.1 sign-in (loopback redirect ports are supported automatically).'],
+          ['Keep ', 'themes:write', ' enabled on the consent screen so Gemini can publish themes with its own author name.']
+        ]
+      };
+
+      const rows = stepsByClient[clientKey] || stepsByClient.chatgpt;
+      for (const parts of rows) {
+        const li = document.createElement('li');
+        parts.forEach((p, idx) => {
+          if (idx % 2 === 1) {
+            const code = document.createElement('code');
+            code.textContent = p;
+            li.appendChild(code);
+          } else {
+            li.appendChild(document.createTextNode(p));
+          }
+        });
+        ol.appendChild(li);
+      }
+      box.appendChild(ol);
     }
 
-    document.getElementById('createThemeBtn').addEventListener('click', async () => {
+    async function loadSuggestions() {
+      const res = await fetch('/api/theme-suggestions');
+      if (!res.ok) return;
+      const data = await res.json();
+      const box = document.getElementById('suggestions');
+      box.textContent = '';
+      for (const s of (data.suggestions || [])) {
+        const btn = document.createElement('button');
+        btn.className = 'idea-btn';
+        btn.type = 'button';
+        btn.textContent = s;
+        btn.addEventListener('click', () => {
+          document.getElementById('themePrompt').value = s;
+        });
+        box.appendChild(btn);
+      }
+    }
+
+    document.getElementById('themeSelect')?.addEventListener('change', (e) => {
+      applyBaseTheme(e.target.value, true);
+      loadThemes();
+    });
+    document.getElementById('langSelect')?.addEventListener('change', (e) => applyLanguage(e.target.value));
+    document.getElementById('resetThemeBtn')?.addEventListener('click', () => {
+      applyBaseTheme(document.getElementById('themeSelect').value || 'system', true);
+      loadThemes();
+    });
+
+    ['c_bg', 'c_panel', 'c_text', 'c_accent'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', syncBuilderPreview);
+    });
+
+    document.getElementById('createThemeBtn')?.addEventListener('click', async () => {
+      const status = document.getElementById('createStatus');
       const name = document.getElementById('newThemeName').value.trim();
       const author = document.getElementById('newThemeAuthor').value.trim();
       const colors = {
@@ -233,43 +541,65 @@
         text: document.getElementById('c_text').value,
         accent: document.getElementById('c_accent').value
       };
-      const res = await fetch('/api/themes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, author, colors }) });
-      if (res.ok) { await loadThemes(); }
+      const res = await fetch('/api/themes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name || 'Custom Theme', author: author || 'User', colors })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        status.textContent = 'Published!';
+        if (data.theme) applyCustomTheme(data.theme);
+        else await loadThemes();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        status.textContent = err.error || 'Could not publish theme.';
+      }
     });
 
-    document.getElementById('genThemeBtn').addEventListener('click', async () => {
+    document.getElementById('genThemeBtn')?.addEventListener('click', async () => {
       const prompt = document.getElementById('themePrompt').value.trim();
       const status = document.getElementById('genStatus');
-      status.textContent = 'Generating...';
-      const model = document.getElementById('themeModel').value;
-      const res = await fetch('/api/generate-theme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, model }) });
-      const data = await res.json();
-      if (res.ok && data.theme) {
-        status.textContent = 'Generated: ' + data.theme.name;
-        await loadThemes();
-        applyCustomTheme(data.theme);
-      } else {
-        status.textContent = data.error || 'Failed';
+      const btn = document.getElementById('genThemeBtn');
+      status.textContent = 'Generating theme...';
+      btn.disabled = true;
+      try {
+        const model = document.getElementById('themeModel').value;
+        const res = await fetch('/api/generate-theme', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, model })
+        });
+        const data = await res.json();
+        if (res.ok && data.theme) {
+          status.textContent = 'Applied: ' + data.theme.name;
+          applyCustomTheme(data.theme);
+        } else {
+          status.textContent = data.error || 'Generation failed.';
+        }
+      } catch (e) {
+        status.textContent = 'Network error while generating theme.';
+      } finally {
+        btn.disabled = false;
       }
     });
 
-    async function loadSuggestions() {
-      const res = await fetch('/api/theme-suggestions');
-      if (!res.ok) return;
-      const data = await res.json();
-      const box = document.getElementById('suggestions');
-      box.innerHTML = '';
-      for (const s of (data.suggestions || [])) {
-        const btn = document.createElement('button');
-        btn.className = 'btn btn-sm secondary';
-        btn.textContent = s;
-        btn.style.borderRadius = '999px';
-        btn.addEventListener('click', () => { document.getElementById('themePrompt').value = s; });
-        box.appendChild(btn);
-      }
-    }
+    document.querySelectorAll('#mcpClientTabs .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#mcpClientTabs .seg-btn').forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        renderMcpGuide(btn.dataset.client);
+      });
+    });
 
-    (function initMcpPanel() {
+    (function init() {
+      const savedTheme = localStorage.getItem(THEME_KEY) || 'system';
+      const themeSel = document.getElementById('themeSelect');
+      if (themeSel) themeSel.value = savedTheme;
+
       const origin = window.location.origin;
       const mcpUrl = origin + '/mcp';
       const input = document.getElementById('mcpEndpointInput');
@@ -277,7 +607,7 @@
       const copyBtn = document.getElementById('copyMcpUrlBtn');
       if (input) input.value = mcpUrl;
       if (hint) {
-        hint.textContent = 'SSE fallback: ' + origin + '/sse · OAuth Discovery: ' + origin + '/.well-known/oauth-protected-resource/mcp';
+        hint.textContent = 'SSE fallback: ' + origin + '/sse · Metadata: ' + origin + '/.well-known/oauth-protected-resource/mcp';
       }
       if (copyBtn) {
         copyBtn.addEventListener('click', async () => {
@@ -288,10 +618,13 @@
           } catch (e) {}
         });
       }
-    })();
 
-    loadThemes();
-    loadSuggestions();
+      applyLanguage(currentLang);
+      syncBuilderPreview();
+      renderMcpGuide('chatgpt');
+      loadThemes();
+      loadSuggestions();
+    })();
   </script>
 </body>
 </html>

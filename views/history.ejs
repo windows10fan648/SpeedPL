@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SpeedPL — Historia testów i statystyki</title>
   <meta name="description" content="Historia pomiarów prędkości internetu SpeedPL z wykresami trendów i eksportem CSV/JSON.">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090d16'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 17l5-6' stroke='%2310b981' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b14'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 17l5-6' stroke='%2310b981' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -13,25 +13,29 @@
   <script>
     (function () {
       try {
-        var key = 'speedpl_lang';
-        var saved = localStorage.getItem(key);
-        var lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
-        document.documentElement.lang = lang;
+        var saved = localStorage.getItem('speedpl_lang');
+        document.documentElement.lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
         var theme = localStorage.getItem('speedpl_theme') || 'system';
-        var resolved = theme;
-        if (theme === 'system') resolved = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        var resolved = theme === 'system'
+          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : theme;
         document.documentElement.setAttribute('data-theme', resolved);
-        try {
-          var ct = localStorage.getItem('speedpl_custom_theme');
-          if (ct) {
-            var t = JSON.parse(ct);
-            var vars = Object.entries(t.colors || {}).map(function(e){ return '--' + e[0] + ': ' + e[1] + ';'; }).join(' ');
+        var ct = localStorage.getItem('speedpl_custom_theme');
+        if (ct) {
+          var allowed = { bg:1, panel:1, 'panel-2':1, 'panel-hover':1, text:1, muted:1, accent:1, 'accent-hover':1, good:1, warn:1, bad:1, border:1, 'border-strong':1 };
+          var hexRe = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+          var t = JSON.parse(ct);
+          var vars = Object.entries((t && t.colors) || {})
+            .filter(function (e) { return allowed[e[0]] && hexRe.test(String(e[1])); })
+            .map(function (e) { return '--' + e[0] + ': ' + e[1] + ';'; })
+            .join(' ');
+          if (vars) {
             var st = document.createElement('style');
             st.id = 'customThemeStyle';
             st.textContent = ':root { ' + vars + ' }';
             document.head.appendChild(st);
           }
-        } catch (e2) {}
+        }
       } catch (e) {}
     })();
   </script>
@@ -39,13 +43,21 @@
 <body data-db-configured="<%= dbConfigured ? 'true' : 'false' %>">
   <header class="topbar">
     <div class="topbar-inner">
-      <a href="/" class="brand-wordmark">SpeedPL</a>
+      <a href="/" class="brand-wordmark" aria-label="SpeedPL">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="var(--panel-2)" stroke="var(--border-strong)" stroke-width="1"/>
+          <path d="M7.5 22a10.5 10.5 0 1 1 17 0" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M16 17.5l4.8-5.6" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="16" cy="17.5" r="2" fill="var(--text)"/>
+        </svg>
+        <span>SpeedPL</span>
+      </a>
       <nav class="topbar-nav" aria-label="Nawigacja główna">
         <a href="/" class="nav-link" data-i18n="navMeasure">Pomiar</a>
         <a href="/history" class="nav-link active" data-i18n="navHistory">Historia</a>
+        <a href="/theme-store" class="nav-link">Theme Store</a>
       </nav>
       <div class="topbar-actions">
-        <a href="/theme-store" class="btn secondary btn-sm">Theme Store</a>
         <select id="themeSelect" class="theme-select" aria-label="Theme">
           <option value="system">System</option>
           <option value="dark">Dark</option>
@@ -56,17 +68,19 @@
           <option value="en">English</option>
           <option value="fr">Français</option>
         </select>
-        <a href="/" class="btn primary btn-sm" data-i18n="newTest">Nowy test</a>
       </div>
     </div>
   </header>
 
   <main class="container">
     <section class="page-intro">
-      <h1 data-i18n="historyTitle">Historia pomiarów</h1>
-      <p class="meta-line" id="historySourceMeta">
-        <span data-i18n="historyLoading">Ładowanie...</span>
-      </p>
+      <div>
+        <h1 data-i18n="historyTitle">Historia pomiarów</h1>
+        <p class="meta-line" id="historySourceMeta">
+          <span data-i18n="historyLoading">Ładowanie...</span>
+        </p>
+      </div>
+      <a href="/" class="btn primary btn-sm" data-i18n="newTest">Nowy test</a>
     </section>
 
     <section class="metric-grid history-kpi-grid" aria-label="Podsumowanie historii">
@@ -118,6 +132,10 @@
     <section class="panel">
       <div class="history-toolbar">
         <div class="toolbar-search">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
           <label for="historySearch" class="sr-only" data-i18n="historySearchLabel">Filtruj historię</label>
           <input type="search" id="historySearch" class="text-input" placeholder="Filtruj po serwerze lub klasie..." data-i18n-placeholder="historySearchPlaceholder" autocomplete="off">
         </div>
@@ -146,6 +164,8 @@
       <span>SpeedPL</span>
       <span aria-hidden="true">·</span>
       <a href="/" data-i18n="footerBackToTest">Wróć do testu prędkości</a>
+      <span aria-hidden="true">·</span>
+      <a href="/theme-store">Theme Store</a>
     </div>
   </footer>
 

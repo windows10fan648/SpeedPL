@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SpeedPL — Uczciwy test prędkości internetu</title>
   <meta name="description" content="Wielostrumieniowy test prędkości internetu: pobieranie, wysyłanie, ping, jitter, bufferbloat i diagnostyka łącza.">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090d16'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 17l5-6' stroke='%2310b981' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b14'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 17l5-6' stroke='%2310b981' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -13,25 +13,29 @@
   <script>
     (function () {
       try {
-        var key = 'speedpl_lang';
-        var saved = localStorage.getItem(key);
-        var lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
-        document.documentElement.lang = lang;
+        var saved = localStorage.getItem('speedpl_lang');
+        document.documentElement.lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
         var theme = localStorage.getItem('speedpl_theme') || 'system';
-        var resolved = theme;
-        if (theme === 'system') resolved = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        var resolved = theme === 'system'
+          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : theme;
         document.documentElement.setAttribute('data-theme', resolved);
-        try {
-          var ct = localStorage.getItem('speedpl_custom_theme');
-          if (ct) {
-            var t = JSON.parse(ct);
-            var vars = Object.entries(t.colors || {}).map(function(e){ return '--' + e[0] + ': ' + e[1] + ';'; }).join(' ');
+        var ct = localStorage.getItem('speedpl_custom_theme');
+        if (ct) {
+          var allowed = { bg:1, panel:1, 'panel-2':1, 'panel-hover':1, text:1, muted:1, accent:1, 'accent-hover':1, good:1, warn:1, bad:1, border:1, 'border-strong':1 };
+          var hexRe = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+          var t = JSON.parse(ct);
+          var vars = Object.entries((t && t.colors) || {})
+            .filter(function (e) { return allowed[e[0]] && hexRe.test(String(e[1])); })
+            .map(function (e) { return '--' + e[0] + ': ' + e[1] + ';'; })
+            .join(' ');
+          if (vars) {
             var st = document.createElement('style');
             st.id = 'customThemeStyle';
             st.textContent = ':root { ' + vars + ' }';
             document.head.appendChild(st);
           }
-        } catch (e2) {}
+        }
       } catch (e) {}
     })();
   </script>
@@ -39,15 +43,21 @@
 <body data-groq-configured="<%= groqConfigured ? 'true' : 'false' %>" data-db-configured="<%= dbConfigured ? 'true' : 'false' %>">
   <header class="topbar">
     <div class="topbar-inner">
-      <a href="/" class="brand-wordmark">SpeedPL</a>
+      <a href="/" class="brand-wordmark" aria-label="SpeedPL">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="var(--panel-2)" stroke="var(--border-strong)" stroke-width="1"/>
+          <path d="M7.5 22a10.5 10.5 0 1 1 17 0" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M16 17.5l4.8-5.6" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="16" cy="17.5" r="2" fill="var(--text)"/>
+        </svg>
+        <span>SpeedPL</span>
+      </a>
       <nav class="topbar-nav" aria-label="Nawigacja główna">
-        <a href="#pomiar" class="nav-link active" data-i18n="navMeasure">Pomiar</a>
-        <a href="#wykres" class="nav-link" data-i18n="navChart">Wykres</a>
-        <a href="#diagnostyka" class="nav-link" data-i18n="navDiagnostics">Diagnostyka</a>
+        <a href="/" class="nav-link active" data-i18n="navMeasure">Pomiar</a>
         <a href="/history" class="nav-link" data-i18n="navHistory">Historia</a>
+        <a href="/theme-store" class="nav-link">Theme Store</a>
       </nav>
       <div class="topbar-actions">
-        <a href="/theme-store" class="btn secondary btn-sm">Theme Store</a>
         <select id="themeSelect" class="theme-select" aria-label="Theme">
           <option value="system">System</option>
           <option value="dark">Dark</option>
@@ -58,25 +68,26 @@
           <option value="en">English</option>
           <option value="fr">Français</option>
         </select>
-        <a href="/history" class="btn secondary btn-sm" data-i18n="viewHistory">Zobacz historię</a>
       </div>
     </div>
   </header>
 
   <main class="container" id="pomiar">
     <section class="page-intro">
-      <h1 data-i18n="heroTitle">Uczciwy pomiar jakości łącza</h1>
-      <p class="meta-line">
-        <span data-i18n="heroMeta1">Wielostrumieniowy transfer HTTP</span>
-        <span aria-hidden="true">·</span>
-        <span data-i18n="heroMeta2">Rzeczywisty RTT i bufferbloat</span>
-        <span aria-hidden="true">·</span>
-        <span data-i18n="heroMeta3">Bez sztucznego wygładzania wyników</span>
-      </p>
+      <div>
+        <h1 data-i18n="heroTitle">Uczciwy pomiar jakości łącza</h1>
+        <p class="meta-line">
+          <span data-i18n="heroMeta1">Wielostrumieniowy transfer HTTP</span>
+          <span aria-hidden="true">·</span>
+          <span data-i18n="heroMeta2">Rzeczywisty RTT i bufferbloat</span>
+          <span aria-hidden="true">·</span>
+          <span data-i18n="heroMeta3">Bez sztucznego wygładzania wyników</span>
+        </p>
+      </div>
     </section>
 
     <section class="workspace-grid">
-      <!-- Left: Focal Speedometer & Primary Control -->
+      <!-- Left: Precision Speedometer & Primary Control -->
       <div class="panel gauge-panel">
         <div class="phase-stepper" id="phaseStepper" aria-label="Etap testu">
           <span class="phase-step active" data-phase="idle" data-i18n="phaseIdle">Gotowy</span>
@@ -91,23 +102,45 @@
         </div>
 
         <div class="gauge-wrap" data-testid="speed-gauge">
-          <svg class="speed-gauge" viewBox="0 0 320 200" role="img" aria-label="Prędkościomierz pomiaru na żywo">
+          <svg class="speed-gauge" viewBox="0 0 320 218" role="img" aria-label="Prędkościomierz pomiaru na żywo">
             <defs>
               <linearGradient id="gaugeDownloadGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#2563eb" />
+                <stop offset="0%" stop-color="var(--accent)" />
                 <stop offset="100%" stop-color="#60a5fa" />
               </linearGradient>
               <linearGradient id="gaugeUploadGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#059669" />
+                <stop offset="0%" stop-color="var(--good)" />
                 <stop offset="100%" stop-color="#34d399" />
               </linearGradient>
             </defs>
+            <!-- Subtle radial dial ticks centered at (160, 145) -->
+            <g class="gauge-dial-ticks" aria-hidden="true">
+              <line class="major" x1="77.7" y1="192.5" x2="84.7" y2="188.5" />
+              <line x1="69.1" y1="173.4" x2="73.9" y2="171.8" />
+              <line x1="65.2" y1="151.6" x2="70.2" y2="151.3" />
+              <line class="major" x1="66.5" y1="128.5" x2="74.3" y2="129.9" />
+              <line x1="73.1" y1="106.3" x2="77.7" y2="108.4" />
+              <line x1="84.6" y1="86.3" x2="88.7" y2="89.3" />
+              <line class="major" x1="100.3" y1="69.7" x2="105.3" y2="76.0" />
+              <line x1="119.3" y1="57.8" x2="121.4" y2="62.4" />
+              <line x1="139.5" y1="51.2" x2="140.6" y2="56.1" />
+              <line class="major" x1="160.0" y1="50.0" x2="160.0" y2="58.0" />
+              <line x1="180.5" y1="51.2" x2="179.4" y2="56.1" />
+              <line x1="200.7" y1="57.8" x2="198.6" y2="62.4" />
+              <line class="major" x1="219.7" y1="69.7" x2="214.7" y2="76.0" />
+              <line x1="235.4" y1="86.3" x2="231.3" y2="89.3" />
+              <line x1="246.9" y1="106.3" x2="242.3" y2="108.4" />
+              <line class="major" x1="253.5" y1="128.5" x2="245.7" y2="129.9" />
+              <line x1="254.8" y1="151.6" x2="249.8" y2="151.3" />
+              <line x1="250.9" y1="173.4" x2="246.1" y2="171.8" />
+              <line class="major" x1="242.3" y1="192.5" x2="235.3" y2="188.5" />
+            </g>
             <!-- 240-deg arc centered at (160, 145), radius 112. Total arc length ~ 469.14 -->
             <path
               class="gauge-track"
               d="M 63.0 201.0 A 112 112 0 1 1 257.0 201.0"
               fill="none"
-              stroke-width="14"
+              stroke-width="13"
               stroke-linecap="round"
             />
             <path
@@ -116,19 +149,19 @@
               d="M 63.0 201.0 A 112 112 0 1 1 257.0 201.0"
               fill="none"
               stroke="url(#gaugeDownloadGrad)"
-              stroke-width="14"
+              stroke-width="13"
               stroke-linecap="round"
               stroke-dasharray="469.14"
               stroke-dashoffset="469.14"
             />
             <g class="gauge-ticks" aria-hidden="true">
-              <text x="48" y="196">0</text>
-              <text x="36" y="122">25</text>
-              <text x="82" y="54">100</text>
-              <text x="160" y="28" text-anchor="middle">250</text>
-              <text x="238" y="54" text-anchor="end">500</text>
-              <text x="284" y="122" text-anchor="end">1000</text>
-              <text x="276" y="196" text-anchor="end">2G+</text>
+              <text x="47" y="206">0</text>
+              <text x="32" y="122">25</text>
+              <text x="80" y="52">100</text>
+              <text x="160" y="24" text-anchor="middle">250</text>
+              <text x="240" y="52" text-anchor="end">500</text>
+              <text x="288" y="122" text-anchor="end">1000</text>
+              <text x="278" y="206" text-anchor="end">2G+</text>
             </g>
           </svg>
           <div class="gauge-readout">
@@ -157,104 +190,107 @@
 
       <!-- Right: Configuration & Server Selection -->
       <div class="panel config-panel">
-        <div class="panel-header-inline">
-          <h2 data-i18n="configTitle">Konfiguracja pomiaru</h2>
-          <div class="segmented" role="tablist" aria-label="Tryb testu" id="testPresetGroup">
-            <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-preset="full" data-i18n="presetFull">Pełny test</button>
-            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preset="quick" data-i18n="presetQuick">Szybki</button>
-            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preset="latency" data-i18n="presetLatency">Tylko ping</button>
+        <div>
+          <div class="panel-header-inline wrap">
+            <h2 data-i18n="configTitle">Konfiguracja pomiaru</h2>
+            <div class="segmented" role="tablist" aria-label="Tryb testu" id="testPresetGroup">
+              <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-preset="full" data-i18n="presetFull">Pełny test</button>
+              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preset="quick" data-i18n="presetQuick">Szybki</button>
+              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-preset="latency" data-i18n="presetLatency">Tylko ping</button>
+            </div>
+          </div>
+
+          <div class="controls-grid">
+            <div class="field field-full">
+              <div class="field-label-row">
+                <label for="serverSelect" data-i18n="serverLabel">Serwer testowy</label>
+                <button type="button" id="probeServersBtn" class="link-btn" data-i18n="probeServers">Sprawdź ping serwerów</button>
+              </div>
+              <select id="serverSelect">
+                <% servers.forEach(function (s) { %>
+                  <option
+                    value="<%= s.id %>"
+                    data-url="<%= s.url || '' %>"
+                    data-location="<%= s.location || '' %>"
+                    data-specs="<%= s.specs || '' %>"
+                    <%= s.configured ? '' : 'disabled' %>
+                  ><%= s.name %><%= s.configured ? '' : ' (wymaga konfiguracji)' %></option>
+                <% }) %>
+              </select>
+              <div id="serverSpecsLine" class="server-specs mono">
+                <span>Host: <%= serverInfo.host %></span>
+                <% if (serverInfo.location) { %>
+                  <span aria-hidden="true">·</span>
+                  <span>Lokalizacja: <%= serverInfo.location %></span>
+                <% } %>
+                <% if (serverInfo.provider) { %>
+                  <span aria-hidden="true">·</span>
+                  <span><%= serverInfo.provider %></span>
+                <% } %>
+                <span aria-hidden="true">·</span>
+                <span><%= serverInfo.protocol %> · <%= serverInfo.cpuCount %> vCPU · <%= serverInfo.randomPoolMb %> MB CSPRNG</span>
+              </div>
+              <div id="serverProbeResult" class="field-hint mono" aria-live="polite"></div>
+            </div>
+
+            <div class="field">
+              <label for="streamsSelect" data-i18n="streamsLabel">Równoległe strumienie</label>
+              <select id="streamsSelect">
+                <option value="1" data-i18n="stream1">1 strumień</option>
+                <option value="2" data-i18n="stream2">2 strumienie</option>
+                <option value="4" selected data-i18n="stream4">4 strumienie</option>
+                <option value="6" data-i18n="stream6">6 strumieni</option>
+                <option value="8" data-i18n="stream8">8 strumieni</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="pingCountSelect" data-i18n="pingCountLabel">Liczba prób pingu</label>
+              <select id="pingCountSelect">
+                <option value="12" data-i18n-probes="12">12 prób</option>
+                <option value="20" selected data-i18n-probes="20">20 prób</option>
+                <option value="40" data-i18n-probes="40">40 prób</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="sizeSelect" data-i18n="dlModeLabel">Pomiar pobierania</label>
+              <select id="sizeSelect">
+                <option value="auto:8000" selected data-i18n="modeAuto8">Automatyczny (8 s)</option>
+                <option value="auto:4000" data-i18n="modeAuto4">Szybki (4 s)</option>
+                <option value="8388608" data-i18n-fixed-mb="8">Stały: 8 MB</option>
+                <option value="16777216" data-i18n-fixed-mb="16">Stały: 16 MB</option>
+                <option value="33554432" data-i18n-fixed-mb="32">Stały: 32 MB</option>
+                <option value="67108864" data-i18n-fixed-mb="64">Stały: 64 MB</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="uploadSizeSelect" data-i18n="ulModeLabel">Pomiar wysyłania</label>
+              <select id="uploadSizeSelect">
+                <option value="auto:8000" selected data-i18n="modeAuto8">Automatyczny (8 s)</option>
+                <option value="auto:4000" data-i18n="modeAuto4">Szybki (4 s)</option>
+                <option value="4194304" data-i18n-fixed-mb="4">Stały: 4 MB</option>
+                <option value="8388608" data-i18n-fixed-mb="8">Stały: 8 MB</option>
+                <option value="16777216" data-i18n-fixed-mb="16">Stały: 16 MB</option>
+                <option value="32768000" data-i18n-fixed-mb="32">Stały: 32 MB</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <div class="controls-grid">
-          <div class="field field-full">
-            <div class="field-label-row">
-              <label for="serverSelect" data-i18n="serverLabel">Serwer testowy</label>
-              <button type="button" id="probeServersBtn" class="link-btn" data-i18n="probeServers">Sprawdź ping serwerów</button>
-            </div>
-            <select id="serverSelect">
-              <% servers.forEach(function (s) { %>
-                <option
-                  value="<%= s.id %>"
-                  data-url="<%= s.url || '' %>"
-                  data-location="<%= s.location || '' %>"
-                  data-specs="<%= s.specs || '' %>"
-                  <%= s.configured ? '' : 'disabled' %>
-                ><%= s.name %><%= s.configured ? '' : ' (wymaga konfiguracji)' %></option>
-              <% }) %>
-            </select>
-            <div id="serverSpecsLine" class="server-specs mono">
-              <span>Host: <%= serverInfo.host %></span>
-              <% if (serverInfo.location) { %>
-                <span aria-hidden="true">·</span>
-                <span>Lokalizacja: <%= serverInfo.location %></span>
-              <% } %>
-              <% if (serverInfo.provider) { %>
-                <span aria-hidden="true">·</span>
-                <span><%= serverInfo.provider %></span>
-              <% } %>
-              <span aria-hidden="true">·</span>
-              <span><%= serverInfo.protocol %> · <%= serverInfo.cpuCount %> vCPU · <%= serverInfo.randomPoolMb %> MB CSPRNG</span>
-            </div>
-            <div id="serverProbeResult" class="field-hint mono" aria-live="polite"></div>
+        <div>
+          <hr class="divider">
+          <div class="toggles">
+            <label class="checkbox">
+              <input type="checkbox" id="saveHistory" checked>
+              <span id="saveHistoryLabel" data-i18n="<%= dbConfigured ? 'optSaveBoth' : 'optSaveLocal' %>">Zapisuj wyniki w historii (lokalnie<%= dbConfigured ? ' i w bazie danych' : '' %>)</span>
+            </label>
+            <label class="checkbox">
+              <input type="checkbox" id="autoAnalyze" <%= groqConfigured ? '' : 'disabled' %>>
+              <span id="autoAnalyzeLabel" data-i18n="<%= groqConfigured ? 'optAutoAnalyze' : 'optAutoAnalyzeDisabled' %>">Automatycznie analizuj wynik przez Groq AI<%= groqConfigured ? '' : ' (wymaga GROQ_API_KEY)' %></span>
+            </label>
           </div>
-
-          <div class="field">
-            <label for="streamsSelect" data-i18n="streamsLabel">Równoległe strumienie</label>
-            <select id="streamsSelect">
-              <option value="1" data-i18n="stream1">1 strumień</option>
-              <option value="2" data-i18n="stream2">2 strumienie</option>
-              <option value="4" selected data-i18n="stream4">4 strumienie</option>
-              <option value="6" data-i18n="stream6">6 strumieni</option>
-              <option value="8" data-i18n="stream8">8 strumieni</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="pingCountSelect" data-i18n="pingCountLabel">Liczba prób pingu</label>
-            <select id="pingCountSelect">
-              <option value="12" data-i18n-probes="12">12 prób</option>
-              <option value="20" selected data-i18n-probes="20">20 prób</option>
-              <option value="40" data-i18n-probes="40">40 prób</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="sizeSelect" data-i18n="dlModeLabel">Pomiar pobierania</label>
-            <select id="sizeSelect">
-              <option value="auto:8000" selected data-i18n="modeAuto8">Automatyczny (8 s)</option>
-              <option value="auto:4000" data-i18n="modeAuto4">Szybki (4 s)</option>
-              <option value="8388608" data-i18n-fixed-mb="8">Stały: 8 MB</option>
-              <option value="16777216" data-i18n-fixed-mb="16">Stały: 16 MB</option>
-              <option value="33554432" data-i18n-fixed-mb="32">Stały: 32 MB</option>
-              <option value="67108864" data-i18n-fixed-mb="64">Stały: 64 MB</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="uploadSizeSelect" data-i18n="ulModeLabel">Pomiar wysyłania</label>
-            <select id="uploadSizeSelect">
-              <option value="auto:8000" selected data-i18n="modeAuto8">Automatyczny (8 s)</option>
-              <option value="auto:4000" data-i18n="modeAuto4">Szybki (4 s)</option>
-              <option value="4194304" data-i18n-fixed-mb="4">Stały: 4 MB</option>
-              <option value="8388608" data-i18n-fixed-mb="8">Stały: 8 MB</option>
-              <option value="16777216" data-i18n-fixed-mb="16">Stały: 16 MB</option>
-              <option value="32768000" data-i18n-fixed-mb="32">Stały: 32 MB</option>
-            </select>
-          </div>
-        </div>
-
-        <hr class="divider">
-
-        <div class="toggles">
-          <label class="checkbox">
-            <input type="checkbox" id="saveHistory" checked>
-            <span id="saveHistoryLabel" data-i18n="<%= dbConfigured ? 'optSaveBoth' : 'optSaveLocal' %>">Zapisuj wyniki w historii (lokalnie<%= dbConfigured ? ' i w bazie danych' : '' %>)</span>
-          </label>
-          <label class="checkbox">
-            <input type="checkbox" id="autoAnalyze" <%= groqConfigured ? '' : 'disabled' %>>
-            <span id="autoAnalyzeLabel" data-i18n="<%= groqConfigured ? 'optAutoAnalyze' : 'optAutoAnalyzeDisabled' %>">Automatycznie analizuj wynik przez Groq AI<%= groqConfigured ? '' : ' (wymaga GROQ_API_KEY)' %></span>
-          </label>
         </div>
       </div>
     </section>
@@ -305,7 +341,7 @@
 
     <!-- Live Chart Panel -->
     <section class="panel" id="wykres">
-      <div class="panel-header-inline">
+      <div class="panel-header-inline wrap">
         <div>
           <h2 data-i18n="chartTitle">Telemetria w czasie rzeczywistym</h2>
           <p class="meta-line" data-i18n="chartSubtitle">Próbkowanie co 200 ms oraz rozkład opóźnień RTT</p>
@@ -323,12 +359,21 @@
     <!-- Diagnostics + Groq AI Section -->
     <section class="diagnostics-grid" id="diagnostyka">
       <div class="panel">
-        <div class="panel-header-inline">
+        <div class="panel-header-inline wrap">
           <div>
             <h2 data-i18n="diagTitle">Diagnostyka łącza i Bufferbloat</h2>
             <p class="meta-line" data-i18n="diagSubtitle">Ocena lokalna na podstawie realnych progów</p>
           </div>
           <div class="grade-readout mono" id="bufferbloatGradeBadge">Klasa: --</div>
+        </div>
+
+        <div class="bloat-scale" id="bufferbloatScale" aria-label="Skala Bufferbloat od A+ do F">
+          <span class="bloat-cell" data-grade="A+">A+</span>
+          <span class="bloat-cell" data-grade="A">A</span>
+          <span class="bloat-cell" data-grade="B">B</span>
+          <span class="bloat-cell" data-grade="C">C</span>
+          <span class="bloat-cell" data-grade="D">D</span>
+          <span class="bloat-cell" data-grade="F">F</span>
         </div>
 
         <div id="bufferbloatSummary" class="bloat-summary" data-i18n="bloatPrompt">
@@ -374,6 +419,8 @@
       <span data-i18n="footerStreamNote">Losowy strumień bajtów po stronie serwera</span>
       <span aria-hidden="true">·</span>
       <a href="/history" data-i18n="footerHistoryLink">Historia i eksport CSV</a>
+      <span aria-hidden="true">·</span>
+      <a href="/theme-store">Theme Store</a>
     </div>
   </footer>
 
