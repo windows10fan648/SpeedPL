@@ -541,7 +541,8 @@ app.post('/api/themes', async (req, res) => {
       idPrefix: 'custom',
       name: b.name,
       author: b.author || 'Anonymous',
-      colors: b.colors
+      colors: b.colors,
+      style: b.style
     });
     res.status(201).json({ theme });
   } catch (err) {
@@ -621,9 +622,24 @@ app.post('/api/generate-theme', async (req, res) => {
             properties: {
               bg: { type: 'string' }, panel: { type: 'string' }, 'panel-2': { type: 'string' },
               text: { type: 'string' }, muted: { type: 'string' }, accent: { type: 'string' },
+              'accent-2': { type: 'string' },
               good: { type: 'string' }, warn: { type: 'string' }, bad: { type: 'string' }, border: { type: 'string' }
             },
             required: ['bg', 'panel', 'text', 'accent']
+          },
+          style: {
+            type: 'object',
+            properties: {
+              panelOpacity: { type: 'number', description: '0.15 to 1.0' },
+              topbarOpacity: { type: 'number', description: '0.15 to 1.0' },
+              panelBlur: { type: 'number', description: '0 to 36 px' },
+              colorBlend: { type: 'number', description: '0 to 100 %' },
+              bgStyle: { type: 'string', enum: ['spotlight', 'aurora', 'mesh', 'grid', 'solid'] },
+              glowStrength: { type: 'number', description: '0 to 100 %' },
+              borderOpacity: { type: 'number', description: '0 to 100 %' },
+              radius: { type: 'number', description: '0 to 28 px' },
+              shadowStrength: { type: 'number', description: '0 to 100 %' }
+            }
           }
         },
         required: ['name', 'colors']
@@ -635,13 +651,13 @@ app.post('/api/generate-theme', async (req, res) => {
     const completion = await groq.chat.completions.create({
       model: model,
       messages: [
-        { role: 'system', content: 'You are a UI theme designer. The website uses CSS variables: --bg, --panel, --panel-2, --text, --muted, --accent, --good, --warn, --bad, --border. Built-in Dark theme colors: bg #090d16, panel #111827, panel-2 #182235, text #f1f5f9, muted #94a3b8, accent #3b82f6, good #10b981, warn #f59e0b, bad #ef4444, border #243047. Built-in Light theme colors: bg #f8fafc, panel #ffffff, panel-2 #f1f5f9, text #0f172a, muted #475569, accent #2563eb, good #059669, warn #d97706, bad #dc2626, border #e2e8f0. When asked, call create_theme with a cohesive color palette using these variables.' },
+        { role: 'system', content: 'You are a UI theme designer. The website uses CSS variables: --bg, --panel, --panel-2, --text, --muted, --accent, --accent-2, --good, --warn, --bad, --border, plus style options (panelOpacity 0.15-1, topbarOpacity 0.15-1, panelBlur 0-36, colorBlend 0-100, bgStyle spotlight|aurora|mesh|grid|solid, glowStrength 0-100, borderOpacity 0-100, radius 0-28, shadowStrength 0-100). Craft harmonious, well-blended palettes and match the mood with glass/blur/glow/background style when asked. Call create_theme.' },
         { role: 'user', content: prompt }
       ],
       tools,
       tool_choice: 'auto',
       temperature: 0.7,
-      max_tokens: 400,
+      max_tokens: 450,
       ...( /qwen/i.test(model) ? { reasoning_effort: 'high' } : { include_reasoning: false } )
     });
     const toolCall = completion?.choices?.[0]?.message?.tool_calls?.[0];
@@ -651,7 +667,8 @@ app.post('/api/generate-theme', async (req, res) => {
       idPrefix: 'ai',
       name: args.name || 'AI Theme',
       author: 'Groq AI',
-      colors: args.colors || {}
+      colors: args.colors || {},
+      style: args.style || undefined
     });
     res.json({ theme });
   } catch (err) {

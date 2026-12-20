@@ -10,35 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem('speedpl_lang');
-        document.documentElement.lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
-        var theme = localStorage.getItem('speedpl_theme') || 'system';
-        var resolved = theme === 'system'
-          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
-          : theme;
-        document.documentElement.setAttribute('data-theme', resolved);
-        var ct = localStorage.getItem('speedpl_custom_theme');
-        if (ct) {
-          var allowed = { bg:1, panel:1, 'panel-2':1, 'panel-hover':1, text:1, muted:1, accent:1, 'accent-hover':1, good:1, warn:1, bad:1, border:1, 'border-strong':1 };
-          var hexRe = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-          var t = JSON.parse(ct);
-          var vars = Object.entries((t && t.colors) || {})
-            .filter(function (e) { return allowed[e[0]] && hexRe.test(String(e[1])); })
-            .map(function (e) { return '--' + e[0] + ': ' + e[1] + ';'; })
-            .join(' ');
-          if (vars) {
-            var st = document.createElement('style');
-            st.id = 'customThemeStyle';
-            st.textContent = ':root { ' + vars + ' }';
-            document.head.appendChild(st);
-          }
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <script src="/js/theme-engine.js"></script>
 </head>
 <body data-groq-configured="<%= groqConfigured ? 'true' : 'false' %>" data-db-configured="<%= dbConfigured ? 'true' : 'false' %>">
   <header class="topbar">
@@ -106,11 +78,11 @@
             <defs>
               <linearGradient id="gaugeDownloadGrad" x1="0%" y1="100%" x2="100%" y2="0%">
                 <stop offset="0%" stop-color="var(--accent)" />
-                <stop offset="100%" stop-color="#60a5fa" />
+                <stop offset="100%" stop-color="var(--accent-2)" />
               </linearGradient>
               <linearGradient id="gaugeUploadGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="var(--good)" />
-                <stop offset="100%" stop-color="#34d399" />
+                <stop offset="0%" stop-color="var(--accent-2)" />
+                <stop offset="100%" stop-color="var(--good)" />
               </linearGradient>
             </defs>
             <!-- Subtle radial dial ticks centered at (160, 145) -->

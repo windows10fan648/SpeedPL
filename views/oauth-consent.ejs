@@ -9,17 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
-  <script>
-    (function () {
-      try {
-        var theme = localStorage.getItem('speedpl_theme') || 'system';
-        var resolved = theme === 'system'
-          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
-          : theme;
-        document.documentElement.setAttribute('data-theme', resolved);
-      } catch (e) {}
-    })();
-  </script>
+  <script src="/js/theme-engine.js"></script>
 </head>
 <body>
   <header class="topbar">

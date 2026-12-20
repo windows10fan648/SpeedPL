@@ -221,6 +221,14 @@ test('SpeedPL MCP OAuth 2.1 discovery, ChatGPT/Claude/Gemini flows, and theme to
               panel: '#1f1a17',
               text: '#f5efe6',
               accent: '#d97706'
+            },
+            style: {
+              panelOpacity: 0.62,
+              panelBlur: 20,
+              colorBlend: 55,
+              bgStyle: 'aurora',
+              glowStrength: 70,
+              radius: 18
             }
           }
         }
@@ -233,7 +241,13 @@ test('SpeedPL MCP OAuth 2.1 discovery, ChatGPT/Claude/Gemini flows, and theme to
     assert.equal(createdData.theme.name, 'Claude Amber Dusk');
     assert.equal(createdData.theme.author, 'Claude Opus');
     assert.ok(createdData.theme.colors['panel-2']);
+    assert.ok(createdData.theme.colors['panel-hover']);
+    assert.ok(createdData.theme.colors['accent-2']);
+    assert.ok(createdData.theme.colors['accent-hover']);
     assert.ok(createdData.theme.colors.border);
+    assert.equal(createdData.theme.style.panelOpacity, 0.62);
+    assert.equal(createdData.theme.style.panelBlur, 20);
+    assert.equal(createdData.theme.style.bgStyle, 'aurora');
 
     // 4. ChatGPT OAuth flow + automatic agent-name attribution when author omitted
     const chatgptAuth = await runOAuthFlow(baseUrl, {

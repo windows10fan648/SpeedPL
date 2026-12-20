@@ -753,16 +753,16 @@ function colorWithAlpha(color, alpha, fallback) {
 function readChartPalette() {
   const styles = getComputedStyle(document.documentElement);
   const accent = styles.getPropertyValue('--accent').trim() || '#3b82f6';
-  const good = styles.getPropertyValue('--good').trim() || '#10b981';
+  const accent2 = styles.getPropertyValue('--accent-2').trim() || styles.getPropertyValue('--good').trim() || '#10b981';
   const text = styles.getPropertyValue('--text').trim() || '#f3f6fc';
   const muted = styles.getPropertyValue('--muted').trim() || '#8b9bb4';
   const border = styles.getPropertyValue('--border').trim() || 'rgba(148, 163, 184, 0.16)';
   return {
     accent,
-    accentFill: colorWithAlpha(accent, 0.14, 'rgba(59, 130, 246, 0.14)'),
+    accentFill: colorWithAlpha(accent, 0.16, 'rgba(59, 130, 246, 0.16)'),
     barFill: colorWithAlpha(accent, 0.65, 'rgba(59, 130, 246, 0.65)'),
-    good,
-    goodFill: colorWithAlpha(good, 0.12, 'rgba(16, 185, 129, 0.12)'),
+    good: accent2,
+    goodFill: colorWithAlpha(accent2, 0.14, 'rgba(16, 185, 129, 0.14)'),
     text,
     muted,
     grid: colorWithAlpha(border, 0.85, border)
@@ -1457,11 +1457,15 @@ function resolveTheme(theme) {
   }
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, clearCustom = false) {
   const chosen = theme || 'system';
-  try { localStorage.setItem(THEME_STORAGE_KEY, chosen); } catch (e) {}
-  const resolved = resolveTheme(chosen === 'system' ? 'system' : chosen);
-  document.documentElement.setAttribute('data-theme', resolved);
+  if (window.SpeedPLThemeEngine) {
+    window.SpeedPLThemeEngine.applyBaseTheme(chosen, clearCustom);
+  } else {
+    try { localStorage.setItem(THEME_STORAGE_KEY, chosen); } catch (e) {}
+    const resolved = resolveTheme(chosen === 'system' ? 'system' : chosen);
+    document.documentElement.setAttribute('data-theme', resolved);
+  }
   const sel = el('themeSelect');
   if (sel) sel.value = chosen;
   updateChart();
@@ -1512,7 +1516,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setGauge(0, 'unitMbps', 'phaseIdle', 'download');
 
   el('langSelect')?.addEventListener('change', (e) => applyLanguage(e.target.value));
-  el('themeSelect')?.addEventListener('change', (e) => applyTheme(e.target.value));
+  el('themeSelect')?.addEventListener('change', (e) => applyTheme(e.target.value, true));
   el('serverSelect')?.addEventListener('change', renderServerSpecs);
   el('startBtn').addEventListener('click', runTest);
   el('stopBtn').addEventListener('click', stopTest);

@@ -4,41 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SpeedPL — Theme Store</title>
-  <meta name="description" content="Przeglądaj, twórz i stosuj motywy SpeedPL oraz łącz agentów AI przez MCP i OAuth 2.1.">
+  <meta name="description" content="Przeglądaj, twórz i stosuj motywy SpeedPL z przezroczystością, rozmyciem szkła, mieszaniem kolorów oraz integracją agentów AI (MCP + OAuth 2.1).">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b14'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 17l5-6' stroke='%2310b981' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem('speedpl_lang');
-        document.documentElement.lang = (saved === 'en' || saved === 'fr') ? saved : 'pl';
-        var theme = localStorage.getItem('speedpl_theme') || 'system';
-        var resolved = theme === 'system'
-          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
-          : theme;
-        document.documentElement.setAttribute('data-theme', resolved);
-        var ct = localStorage.getItem('speedpl_custom_theme');
-        if (ct) {
-          var allowed = { bg:1, panel:1, 'panel-2':1, 'panel-hover':1, text:1, muted:1, accent:1, 'accent-hover':1, good:1, warn:1, bad:1, border:1, 'border-strong':1 };
-          var hexRe = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-          var t = JSON.parse(ct);
-          var vars = Object.entries((t && t.colors) || {})
-            .filter(function (e) { return allowed[e[0]] && hexRe.test(String(e[1])); })
-            .map(function (e) { return '--' + e[0] + ': ' + e[1] + ';'; })
-            .join(' ');
-          if (vars) {
-            var st = document.createElement('style');
-            st.id = 'customThemeStyle';
-            st.textContent = ':root { ' + vars + ' }';
-            document.head.appendChild(st);
-          }
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <script src="/js/theme-engine.js"></script>
 </head>
 <body data-groq-configured="<%= groqConfigured ? 'true' : 'false' %>" data-db-configured="<%= dbConfigured ? 'true' : 'false' %>">
   <header class="topbar">
@@ -47,7 +19,7 @@
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
           <rect width="32" height="32" rx="8" fill="var(--panel-2)" stroke="var(--border-strong)" stroke-width="1"/>
           <path d="M7.5 22a10.5 10.5 0 1 1 17 0" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
-          <path d="M16 17.5l4.8-5.6" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M16 17.5l4.8-5.6" stroke="var(--accent-2)" stroke-width="2.4" stroke-linecap="round"/>
           <circle cx="16" cy="17.5" r="2" fill="var(--text)"/>
         </svg>
         <span>SpeedPL</span>
@@ -77,9 +49,9 @@
       <div>
         <h1>Theme Store</h1>
         <p class="meta-line">
-          <span>Custom palettes with live previews</span>
+          <span>Auto-blended palettes</span>
           <span aria-hidden="true">·</span>
-          <span>AI generator</span>
+          <span>Glass transparency, blur &amp; atmosphere</span>
           <span aria-hidden="true">·</span>
           <span>MCP + OAuth 2.1 agent publishing</span>
         </p>
@@ -92,11 +64,11 @@
         <div class="panel-header-inline">
           <div>
             <h2>Generate with AI</h2>
-            <p class="meta-line">Describe a palette mood and let the model craft and apply it.</p>
+            <p class="meta-line">Describe a mood, glass style, or color blend and let AI craft the full theme.</p>
           </div>
         </div>
         <div class="ai-prompt-row">
-          <input type="text" id="themePrompt" class="text-input" placeholder="e.g. Tokyo night rain with electric cyan">
+          <input type="text" id="themePrompt" class="text-input" placeholder="e.g. frosted midnight glass blending violet and cyan over grid">
           <button id="genThemeBtn" class="btn primary" type="button">Generate</button>
         </div>
         <div class="field">
@@ -108,25 +80,39 @@
         </div>
         <div class="prompt-ideas" id="suggestions" aria-label="Prompt suggestions"></div>
         <div id="genStatus" class="field-hint mono" style="margin-top: 10px;" aria-live="polite"></div>
+
+        <hr class="divider">
+
+        <div>
+          <h2 style="margin-bottom: 6px;">Quick Style Presets</h2>
+          <p class="meta-line" style="margin-top: 0;">Apply glass transparency, blur, radius, and atmosphere presets to the studio editor.</p>
+          <div class="studio-presets" id="studioPresets"></div>
+        </div>
       </div>
 
       <div class="panel">
-        <div class="panel-header-inline">
+        <div class="panel-header-inline wrap">
           <div>
-            <h2>Create Theme</h2>
-            <p class="meta-line">Pick four core colors — surfaces, muted ink, and borders derive automatically.</p>
+            <h2>Theme Studio &amp; Blender</h2>
+            <p class="meta-line">Mix two accents into surfaces, tune glass transparency, and preview live across SpeedPL.</p>
           </div>
+          <label class="checkbox" style="margin: 0;">
+            <input type="checkbox" id="livePagePreview">
+            <span>Preview on page</span>
+          </label>
         </div>
+
         <div class="controls-grid">
           <div class="field">
             <label for="newThemeName">Theme name</label>
-            <input id="newThemeName" class="text-input" maxlength="60" placeholder="Arctic Slate">
+            <input id="newThemeName" class="text-input" maxlength="60" placeholder="Arctic Glass">
           </div>
           <div class="field">
             <label for="newThemeAuthor">Author</label>
             <input id="newThemeAuthor" class="text-input" maxlength="40" placeholder="Your name">
           </div>
         </div>
+
         <div class="color-picker-grid">
           <div class="color-chip-field">
             <label for="c_bg">BG</label>
@@ -156,19 +142,126 @@
               <span id="hex_accent">#3B82F6</span>
             </div>
           </div>
+          <div class="color-chip-field">
+            <label for="c_accent2">Blend</label>
+            <div class="color-input-wrap">
+              <input type="color" id="c_accent2" value="#10b981">
+              <span id="hex_accent2">#10B981</span>
+            </div>
+          </div>
         </div>
+
+        <div style="margin-top: 10px; display: flex; justify-content: flex-end;">
+          <button id="autoBlendBtn" class="link-btn" type="button">Auto-harmonize Blend color from Accent</button>
+        </div>
+
+        <div class="slider-grid">
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="s_panelOpacity">Panel Opacity</label>
+              <strong id="val_panelOpacity">94%</strong>
+            </div>
+            <input type="range" id="s_panelOpacity" class="studio-range" min="15" max="100" value="94">
+          </div>
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="s_topbarOpacity">Header Opacity</label>
+              <strong id="val_topbarOpacity">82%</strong>
+            </div>
+            <input type="range" id="s_topbarOpacity" class="studio-range" min="15" max="100" value="82">
+          </div>
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="s_panelBlur">Glass Blur</label>
+              <strong id="val_panelBlur">14px</strong>
+            </div>
+            <input type="range" id="s_panelBlur" class="studio-range" min="0" max="36" value="14">
+          </div>
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="s_colorBlend">Color Blend Mix</label>
+              <strong id="val_colorBlend">22%</strong>
+            </div>
+            <input type="range" id="s_colorBlend" class="studio-range" min="0" max="100" value="22">
+          </div>
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="s_glowStrength">Ambient Glow</label>
+              <strong id="val_glowStrength">35%</strong>
+            </div>
+            <input type="range" id="s_glowStrength" class="studio-range" min="0" max="100" value="35">
+          </div>
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="s_borderOpacity">Border Opacity</label>
+              <strong id="val_borderOpacity">16%</strong>
+            </div>
+            <input type="range" id="s_borderOpacity" class="studio-range" min="0" max="100" value="16">
+          </div>
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="s_radius">Corner Radius</label>
+              <strong id="val_radius">14px</strong>
+            </div>
+            <input type="range" id="s_radius" class="studio-range" min="0" max="28" value="14">
+          </div>
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="s_shadowStrength">Shadow Depth</label>
+              <strong id="val_shadowStrength">45%</strong>
+            </div>
+            <input type="range" id="s_shadowStrength" class="studio-range" min="0" max="100" value="45">
+          </div>
+          <div class="slider-field" style="grid-column: 1 / -1;">
+            <div class="slider-head">
+              <label for="s_surfaceContrast">Surface Blend Contrast</label>
+              <strong id="val_surfaceContrast">50%</strong>
+            </div>
+            <input type="range" id="s_surfaceContrast" class="studio-range" min="0" max="100" value="50">
+          </div>
+        </div>
+
+        <div class="studio-selects">
+          <div class="field">
+            <label for="s_bgStyle">Background</label>
+            <select id="s_bgStyle">
+              <option value="spotlight">Spotlight</option>
+              <option value="aurora">Aurora</option>
+              <option value="mesh">Mesh</option>
+              <option value="grid">Cyber Grid</option>
+              <option value="solid">Solid</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="s_density">Density</label>
+            <select id="s_density">
+              <option value="compact">Compact</option>
+              <option value="comfortable" selected>Comfortable</option>
+              <option value="spacious">Spacious</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="s_fontStyle">Typography</label>
+            <select id="s_fontStyle">
+              <option value="sans">Sans (Jakarta)</option>
+              <option value="mono">Mono (JetBrains)</option>
+            </select>
+          </div>
+        </div>
+
         <div class="live-preview-strip" id="builderPreview">
           <div class="live-preview-card" id="builderPreviewCard">
             <div>
               <div style="font-size:12.5px; font-weight:600;" id="builderPreviewTitle">SpeedPL Preview</div>
-              <div class="mono" style="font-size:16px; font-weight:700;" id="builderPreviewMetric">942.4 Mb/s</div>
+              <div class="mono" style="font-size:17px; font-weight:700;" id="builderPreviewMetric">942.4 Mb/s</div>
             </div>
             <span class="live-preview-cta" id="builderPreviewBtn">Start</span>
           </div>
         </div>
+
         <div style="margin-top: 14px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
           <span id="createStatus" class="field-hint" aria-live="polite"></span>
-          <button id="createThemeBtn" class="btn secondary" type="button">Publish theme</button>
+          <button id="createThemeBtn" class="btn primary" type="button">Publish theme</button>
         </div>
       </div>
     </section>
@@ -187,7 +280,7 @@
       <div class="panel-header-inline wrap">
         <div>
           <h2>Connect AI Agents (MCP + OAuth 2.1)</h2>
-          <p class="meta-line">ChatGPT, Claude, and Gemini can read, create, and delete themes using their own agent name as author.</p>
+          <p class="meta-line">ChatGPT, Claude, and Gemini can read, create, and delete themes with full color blending and style options.</p>
         </div>
         <div class="segmented" role="tablist" aria-label="AI Client Setup" id="mcpClientTabs">
           <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-client="chatgpt">ChatGPT</button>
@@ -221,16 +314,11 @@
 
   <script src="/vendor/i18n.js"></script>
   <script>
-    /* global SpeedPLI18n */
+    /* global SpeedPLI18n, SpeedPLThemeEngine */
     const I18n = window.SpeedPLI18n;
+    const Engine = window.SpeedPLThemeEngine;
     const LANG_KEY = 'speedpl_lang';
-    const THEME_KEY = 'speedpl_theme';
-    const CUSTOM_THEME_KEY = 'speedpl_custom_theme';
-    const ALLOWED_CSS_KEYS = new Set([
-      'bg', 'panel', 'panel-2', 'panel-hover', 'text', 'muted',
-      'accent', 'accent-hover', 'good', 'warn', 'bad', 'border', 'border-strong'
-    ]);
-    const SAFE_HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    const BG_LABELS = { spotlight: 'Spotlight', aurora: 'Aurora', mesh: 'Mesh', grid: 'Grid', solid: 'Solid' };
 
     let currentLang = (function () {
       try {
@@ -243,56 +331,9 @@
 
     function t(k, v) { return I18n.t(currentLang, k, v); }
 
-    function safeHex(val, fallback) {
-      const s = String(val || '').trim();
-      return SAFE_HEX_RE.test(s) ? s : fallback;
-    }
-
     function getActiveCustomThemeId() {
-      try {
-        const ct = JSON.parse(localStorage.getItem(CUSTOM_THEME_KEY) || 'null');
-        return ct && ct.id ? ct.id : null;
-      } catch (e) {
-        return null;
-      }
-    }
-
-    function resolveTheme(val) {
-      if (val === 'light' || val === 'dark') return val;
-      try {
-        return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-      } catch (e) {
-        return 'dark';
-      }
-    }
-
-    function applyBaseTheme(val, clearCustom) {
-      const chosen = val || 'system';
-      try { localStorage.setItem(THEME_KEY, chosen); } catch (e) {}
-      document.documentElement.setAttribute('data-theme', resolveTheme(chosen));
-      if (clearCustom) {
-        const st = document.getElementById('customThemeStyle');
-        if (st) st.remove();
-        try { localStorage.removeItem(CUSTOM_THEME_KEY); } catch (e) {}
-      }
-      const sel = document.getElementById('themeSelect');
-      if (sel) sel.value = chosen;
-    }
-
-    function applyCustomTheme(th) {
-      const colors = th.colors || {};
-      const safeEntries = Object.entries(colors).filter(([k, v]) => ALLOWED_CSS_KEYS.has(k) && SAFE_HEX_RE.test(String(v)));
-      if (!safeEntries.length) return;
-      let style = document.getElementById('customThemeStyle');
-      if (!style) {
-        style = document.createElement('style');
-        style.id = 'customThemeStyle';
-        document.head.appendChild(style);
-      }
-      const vars = safeEntries.map(([k, v]) => '--' + k + ': ' + v + ';').join(' ');
-      style.textContent = ':root { ' + vars + ' }';
-      try { localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(th)); } catch (e) {}
-      loadThemes();
+      const active = Engine.getActiveTheme();
+      return active && active.id ? active.id : null;
     }
 
     function applyLanguage(lang) {
@@ -307,16 +348,69 @@
       });
     }
 
-    function syncBuilderPreview() {
-      const bg = safeHex(document.getElementById('c_bg').value, '#070b14');
-      const panel = safeHex(document.getElementById('c_panel').value, '#0f1623');
-      const text = safeHex(document.getElementById('c_text').value, '#f3f6fc');
-      const accent = safeHex(document.getElementById('c_accent').value, '#3b82f6');
+    function readStudioDraft() {
+      const colors = {
+        bg: Engine.safeHex(document.getElementById('c_bg').value, '#070b14'),
+        panel: Engine.safeHex(document.getElementById('c_panel').value, '#0f1623'),
+        text: Engine.safeHex(document.getElementById('c_text').value, '#f3f6fc'),
+        accent: Engine.safeHex(document.getElementById('c_accent').value, '#3b82f6'),
+        'accent-2': Engine.safeHex(document.getElementById('c_accent2').value, '#10b981')
+      };
+      const style = Engine.sanitizeStyle({
+        panelOpacity: Number(document.getElementById('s_panelOpacity').value) / 100,
+        topbarOpacity: Number(document.getElementById('s_topbarOpacity').value) / 100,
+        panelBlur: Number(document.getElementById('s_panelBlur').value),
+        colorBlend: Number(document.getElementById('s_colorBlend').value),
+        glowStrength: Number(document.getElementById('s_glowStrength').value),
+        borderOpacity: Number(document.getElementById('s_borderOpacity').value),
+        radius: Number(document.getElementById('s_radius').value),
+        shadowStrength: Number(document.getElementById('s_shadowStrength').value),
+        surfaceContrast: Number(document.getElementById('s_surfaceContrast').value),
+        bgStyle: document.getElementById('s_bgStyle').value,
+        density: document.getElementById('s_density').value,
+        fontStyle: document.getElementById('s_fontStyle').value
+      });
+      return { colors, style };
+    }
 
-      document.getElementById('hex_bg').textContent = bg.toUpperCase();
-      document.getElementById('hex_panel').textContent = panel.toUpperCase();
-      document.getElementById('hex_text').textContent = text.toUpperCase();
-      document.getElementById('hex_accent').textContent = accent.toUpperCase();
+    function writeStudioStyle(style) {
+      const s = Engine.sanitizeStyle(style);
+      document.getElementById('s_panelOpacity').value = String(Math.round(s.panelOpacity * 100));
+      document.getElementById('s_topbarOpacity').value = String(Math.round(s.topbarOpacity * 100));
+      document.getElementById('s_panelBlur').value = String(s.panelBlur);
+      document.getElementById('s_colorBlend').value = String(s.colorBlend);
+      document.getElementById('s_glowStrength').value = String(s.glowStrength);
+      document.getElementById('s_borderOpacity').value = String(s.borderOpacity);
+      document.getElementById('s_radius').value = String(s.radius);
+      document.getElementById('s_shadowStrength').value = String(s.shadowStrength);
+      document.getElementById('s_surfaceContrast').value = String(s.surfaceContrast);
+      document.getElementById('s_bgStyle').value = s.bgStyle;
+      document.getElementById('s_density').value = s.density;
+      document.getElementById('s_fontStyle').value = s.fontStyle;
+      syncStudioPreview();
+    }
+
+    function syncStudioPreview() {
+      const draft = readStudioDraft();
+      const blended = Engine.blendPalette(draft.colors, draft.style);
+      const c = blended.colors;
+      const s = blended.style;
+
+      document.getElementById('hex_bg').textContent = draft.colors.bg.toUpperCase();
+      document.getElementById('hex_panel').textContent = draft.colors.panel.toUpperCase();
+      document.getElementById('hex_text').textContent = draft.colors.text.toUpperCase();
+      document.getElementById('hex_accent').textContent = draft.colors.accent.toUpperCase();
+      document.getElementById('hex_accent2').textContent = draft.colors['accent-2'].toUpperCase();
+
+      document.getElementById('val_panelOpacity').textContent = Math.round(s.panelOpacity * 100) + '%';
+      document.getElementById('val_topbarOpacity').textContent = Math.round(s.topbarOpacity * 100) + '%';
+      document.getElementById('val_panelBlur').textContent = s.panelBlur + 'px';
+      document.getElementById('val_colorBlend').textContent = s.colorBlend + '%';
+      document.getElementById('val_glowStrength').textContent = s.glowStrength + '%';
+      document.getElementById('val_borderOpacity').textContent = s.borderOpacity + '%';
+      document.getElementById('val_radius').textContent = s.radius + 'px';
+      document.getElementById('val_shadowStrength').textContent = s.shadowStrength + '%';
+      document.getElementById('val_surfaceContrast').textContent = s.surfaceContrast + '%';
 
       const strip = document.getElementById('builderPreview');
       const card = document.getElementById('builderPreviewCard');
@@ -324,11 +418,49 @@
       const metric = document.getElementById('builderPreviewMetric');
       const btn = document.getElementById('builderPreviewBtn');
 
-      strip.style.background = bg;
-      card.style.background = panel;
-      title.style.color = text;
-      metric.style.color = accent;
-      btn.style.background = accent;
+      strip.style.backgroundColor = c.bg;
+      strip.style.backgroundImage = Engine.buildBgImage(c, s);
+      strip.style.backgroundSize = s.bgStyle === 'grid' ? 'auto, auto, 20px 20px, 20px 20px' : 'auto';
+      strip.style.borderRadius = Math.max(0, Math.round(s.radius * 0.85)) + 'px';
+
+      card.style.background = Engine.hexAlpha(c.panel, s.panelOpacity);
+      card.style.backdropFilter = 'blur(' + s.panelBlur + 'px)';
+      card.style.webkitBackdropFilter = 'blur(' + s.panelBlur + 'px)';
+      card.style.borderColor = Engine.hexAlpha(c.border, s.borderOpacity / 100);
+      card.style.borderRadius = Math.max(0, Math.round(s.radius * 0.72)) + 'px';
+      card.style.fontFamily = s.fontStyle === 'mono' ? 'var(--font-mono)' : 'var(--font-sans)';
+
+      title.style.color = c.text;
+      metric.style.color = c['accent-2'];
+      btn.style.background = 'linear-gradient(135deg, ' + c.accent + ', ' + c['accent-2'] + ')';
+      btn.style.borderRadius = Math.max(0, Math.round(s.radius * 0.5)) + 'px';
+
+      if (document.getElementById('livePagePreview').checked) {
+        Engine.applyCustomTheme({
+          id: 'studio_preview',
+          name: 'Studio Preview',
+          author: 'Live',
+          colors: draft.colors,
+          style: draft.style
+        }, false);
+      }
+    }
+
+    function renderStylePresets() {
+      const box = document.getElementById('studioPresets');
+      if (!box) return;
+      box.textContent = '';
+      for (const [key, preset] of Object.entries(Engine.STYLE_PRESETS)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'idea-btn';
+        btn.textContent = preset.label;
+        btn.dataset.preset = key;
+        btn.addEventListener('click', () => {
+          writeStudioStyle(preset.style);
+        });
+        box.appendChild(btn);
+      }
     }
 
     async function loadThemes() {
@@ -345,14 +477,9 @@
       list.textContent = '';
 
       for (const th of themes) {
-        const c = th.colors || {};
-        const bg = safeHex(c.bg, '#070b14');
-        const panel = safeHex(c.panel, '#0f1623');
-        const text = safeHex(c.text, '#f3f6fc');
-        const accent = safeHex(c.accent, '#3b82f6');
-        const good = safeHex(c.good, '#10b981');
-        const warn = safeHex(c.warn, '#f59e0b');
-        const bad = safeHex(c.bad, '#ef4444');
+        const blended = Engine.blendPalette(th.colors || {}, th.style || {});
+        const c = blended.colors;
+        const s = blended.style;
         const isActive = activeId && th.id === activeId;
 
         const card = document.createElement('article');
@@ -360,19 +487,21 @@
 
         const preview = document.createElement('div');
         preview.className = 'theme-preview';
-        preview.style.background = bg;
+        preview.style.backgroundColor = c.bg;
+        preview.style.backgroundImage = Engine.buildBgImage(c, s);
+        preview.style.backgroundSize = s.bgStyle === 'grid' ? 'auto, auto, 18px 18px, 18px 18px' : 'auto';
 
         const previewTop = document.createElement('div');
         previewTop.className = 'theme-preview-top';
 
         const word = document.createElement('span');
         word.className = 'theme-preview-word';
-        word.style.color = text;
+        word.style.color = c.text;
         word.textContent = 'SpeedPL';
 
         const swatches = document.createElement('div');
         swatches.className = 'theme-preview-swatches';
-        for (const swColor of [accent, good, warn, bad]) {
+        for (const swColor of [c.accent, c['accent-2'], c.good, c.warn, c.bad]) {
           const sq = document.createElement('span');
           sq.className = 'swatch-square';
           sq.style.background = swColor;
@@ -383,16 +512,20 @@
 
         const surface = document.createElement('div');
         surface.className = 'theme-preview-surface';
-        surface.style.background = panel;
+        surface.style.background = Engine.hexAlpha(c.panel, s.panelOpacity);
+        surface.style.backdropFilter = 'blur(' + Math.min(18, s.panelBlur) + 'px)';
+        surface.style.border = '1px solid ' + Engine.hexAlpha(c.border, s.borderOpacity / 100);
+        surface.style.borderRadius = Math.max(0, Math.round(s.radius * 0.6)) + 'px';
 
         const metric = document.createElement('span');
         metric.className = 'theme-preview-metric';
-        metric.style.color = text;
+        metric.style.color = c.text;
         metric.textContent = '940';
 
         const pillBtn = document.createElement('span');
         pillBtn.className = 'theme-preview-btn';
-        pillBtn.style.background = accent;
+        pillBtn.style.background = 'linear-gradient(135deg, ' + c.accent + ', ' + c['accent-2'] + ')';
+        pillBtn.style.borderRadius = Math.max(0, Math.round(s.radius * 0.4)) + 'px';
 
         surface.appendChild(metric);
         surface.appendChild(pillBtn);
@@ -412,8 +545,13 @@
         const authorEl = document.createElement('div');
         authorEl.className = 'theme-card-author';
         authorEl.textContent = 'by ' + (th.author || 'Unknown') + (th.builtin ? ' · Built-in' : '');
+        const specsEl = document.createElement('div');
+        specsEl.className = 'theme-card-specs';
+        specsEl.textContent =
+          'Opacity ' + Math.round(s.panelOpacity * 100) + '% · Blur ' + s.panelBlur + 'px · ' + (BG_LABELS[s.bgStyle] || 'Spotlight');
         titleWrap.appendChild(titleEl);
         titleWrap.appendChild(authorEl);
+        titleWrap.appendChild(specsEl);
         meta.appendChild(titleWrap);
 
         if (isActive) {
@@ -430,8 +568,28 @@
         applyBtn.className = isActive ? 'btn btn-sm secondary' : 'btn btn-sm primary';
         applyBtn.type = 'button';
         applyBtn.textContent = isActive ? 'Applied' : 'Apply';
-        applyBtn.addEventListener('click', () => applyCustomTheme(th));
+        applyBtn.addEventListener('click', () => {
+          document.getElementById('livePagePreview').checked = false;
+          Engine.applyCustomTheme(th, true);
+          loadThemes();
+        });
         actions.appendChild(applyBtn);
+
+        const loadBtn = document.createElement('button');
+        loadBtn.className = 'btn btn-sm secondary';
+        loadBtn.type = 'button';
+        loadBtn.textContent = 'Remix';
+        loadBtn.addEventListener('click', () => {
+          document.getElementById('newThemeName').value = (th.name || 'Theme') + ' Remix';
+          document.getElementById('c_bg').value = Engine.safeHex(c.bg, '#070b14').slice(0, 7);
+          document.getElementById('c_panel').value = Engine.safeHex(c.panel, '#0f1623').slice(0, 7);
+          document.getElementById('c_text').value = Engine.safeHex(c.text, '#f3f6fc').slice(0, 7);
+          document.getElementById('c_accent').value = Engine.safeHex(c.accent, '#3b82f6').slice(0, 7);
+          document.getElementById('c_accent2').value = Engine.safeHex(c['accent-2'], '#10b981').slice(0, 7);
+          writeStudioStyle(s);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+        actions.appendChild(loadBtn);
 
         if (!th.builtin) {
           const delBtn = document.createElement('button');
@@ -441,7 +599,7 @@
           delBtn.addEventListener('click', async () => {
             await fetch('/api/themes/' + encodeURIComponent(th.id), { method: 'DELETE' });
             if (getActiveCustomThemeId() === th.id) {
-              applyBaseTheme(document.getElementById('themeSelect').value || 'system', true);
+              Engine.applyBaseTheme(document.getElementById('themeSelect').value || 'system', true);
             }
             await loadThemes();
           });
@@ -468,22 +626,21 @@
         chatgpt: [
           ['Open ChatGPT Settings → ', 'Apps & Connectors', ' → Create connector.'],
           ['Paste the MCP URL: ', mcpUrl, ' and select OAuth authentication.'],
-          ['On the SpeedPL consent screen, keep ', 'themes:write', ' checked to let ChatGPT create and manage themes under its own name.']
+          ['Keep ', 'themes:write', ' checked on the consent screen so ChatGPT can publish themes with full transparency, blur, and blending options.']
         ],
         claude: [
           ['Open Claude Settings → ', 'Integrations / Connectors', ' → Add custom connector.'],
           ['Enter the MCP URL: ', mcpUrl, ' (OAuth 2.1 + PKCE is discovered automatically).'],
-          ['Verify ', 'themes:read', ' and ', 'themes:write', ' are both checked on the consent page before authorizing.']
+          ['Verify ', 'themes:read', ' and ', 'themes:write', ' are both checked on the consent screen before authorizing.']
         ],
         gemini: [
           ['Add ', mcpUrl, ' as a remote MCP server in Gemini CLI or your Gemini client settings.'],
           ['Complete the browser OAuth 2.1 sign-in (loopback redirect ports are supported automatically).'],
-          ['Keep ', 'themes:write', ' enabled on the consent screen so Gemini can publish themes with its own author name.']
+          ['Keep ', 'themes:write', ' enabled so Gemini can create custom glass/blended themes under its own author name.']
         ]
       };
 
-      const rows = stepsByClient[clientKey] || stepsByClient.chatgpt;
-      for (const parts of rows) {
+      for (const parts of (stepsByClient[clientKey] || stepsByClient.chatgpt)) {
         const li = document.createElement('li');
         parts.forEach((p, idx) => {
           if (idx % 2 === 1) {
@@ -518,39 +675,65 @@
     }
 
     document.getElementById('themeSelect')?.addEventListener('change', (e) => {
-      applyBaseTheme(e.target.value, true);
+      document.getElementById('livePagePreview').checked = false;
+      Engine.applyBaseTheme(e.target.value, true);
       loadThemes();
     });
     document.getElementById('langSelect')?.addEventListener('change', (e) => applyLanguage(e.target.value));
     document.getElementById('resetThemeBtn')?.addEventListener('click', () => {
-      applyBaseTheme(document.getElementById('themeSelect').value || 'system', true);
+      document.getElementById('livePagePreview').checked = false;
+      Engine.applyBaseTheme(document.getElementById('themeSelect').value || 'system', true);
       loadThemes();
     });
 
-    ['c_bg', 'c_panel', 'c_text', 'c_accent'].forEach((id) => {
-      document.getElementById(id)?.addEventListener('input', syncBuilderPreview);
+    document.getElementById('livePagePreview')?.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        syncStudioPreview();
+      } else {
+        const saved = Engine.getActiveTheme();
+        if (saved && saved.colors) Engine.applyCustomTheme(saved, false);
+        else Engine.clearCustomTheme();
+      }
+    });
+
+    document.getElementById('autoBlendBtn')?.addEventListener('click', () => {
+      const accent = Engine.safeHex(document.getElementById('c_accent').value, '#3b82f6');
+      document.getElementById('c_accent2').value = Engine.shiftHueHex(accent, 42, 0.03).slice(0, 7);
+      syncStudioPreview();
+    });
+
+    [
+      'c_bg', 'c_panel', 'c_text', 'c_accent', 'c_accent2',
+      's_panelOpacity', 's_topbarOpacity', 's_panelBlur', 's_colorBlend',
+      's_glowStrength', 's_borderOpacity', 's_radius', 's_shadowStrength',
+      's_surfaceContrast', 's_bgStyle', 's_density', 's_fontStyle'
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', syncStudioPreview);
+      if (el && el.tagName === 'SELECT') el.addEventListener('change', syncStudioPreview);
     });
 
     document.getElementById('createThemeBtn')?.addEventListener('click', async () => {
       const status = document.getElementById('createStatus');
       const name = document.getElementById('newThemeName').value.trim();
       const author = document.getElementById('newThemeAuthor').value.trim();
-      const colors = {
-        bg: document.getElementById('c_bg').value,
-        panel: document.getElementById('c_panel').value,
-        text: document.getElementById('c_text').value,
-        accent: document.getElementById('c_accent').value
-      };
+      const draft = readStudioDraft();
       const res = await fetch('/api/themes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name || 'Custom Theme', author: author || 'User', colors })
+        body: JSON.stringify({
+          name: name || 'Custom Theme',
+          author: author || 'User',
+          colors: draft.colors,
+          style: draft.style
+        })
       });
       if (res.ok) {
         const data = await res.json();
+        document.getElementById('livePagePreview').checked = false;
         status.textContent = 'Published!';
-        if (data.theme) applyCustomTheme(data.theme);
-        else await loadThemes();
+        if (data.theme) Engine.applyCustomTheme(data.theme, true);
+        await loadThemes();
       } else {
         const err = await res.json().catch(() => ({}));
         status.textContent = err.error || 'Could not publish theme.';
@@ -572,8 +755,10 @@
         });
         const data = await res.json();
         if (res.ok && data.theme) {
+          document.getElementById('livePagePreview').checked = false;
           status.textContent = 'Applied: ' + data.theme.name;
-          applyCustomTheme(data.theme);
+          Engine.applyCustomTheme(data.theme, true);
+          await loadThemes();
         } else {
           status.textContent = data.error || 'Generation failed.';
         }
@@ -596,7 +781,7 @@
     });
 
     (function init() {
-      const savedTheme = localStorage.getItem(THEME_KEY) || 'system';
+      const savedTheme = localStorage.getItem(Engine.THEME_KEY) || 'system';
       const themeSel = document.getElementById('themeSelect');
       if (themeSel) themeSel.value = savedTheme;
 
@@ -620,7 +805,8 @@
       }
 
       applyLanguage(currentLang);
-      syncBuilderPreview();
+      renderStylePresets();
+      syncStudioPreview();
       renderMcpGuide('chatgpt');
       loadThemes();
       loadSuggestions();
