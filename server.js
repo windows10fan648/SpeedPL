@@ -348,6 +348,7 @@ const historyWriteLimiter = rateLimit({ windowMs: 60 * 1000, max: 45, message: {
 const betaJoinLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, message: { error: 'Too many beta enrollment requests.' } });
 const betaFeedbackLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, message: { error: 'Too many beta feedback submissions.' } });
 const betaAdminLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, message: { error: 'Too many admin requests.' } });
+const betaResetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: { error: 'Too many password reset attempts.' } });
 
 function isGroqConfigured() {
   const apiKey = process.env.GROQ_API_KEY;
@@ -593,7 +594,8 @@ discordBot = createDiscordFeedbackBot({
   getDbType: () => dbType,
   getPgPool: () => pgPool,
   getMysqlPool: () => mysqlPool,
-  onRemoveReview: (id) => betaStore.deleteFeedback(id)
+  onRemoveReview: (id) => betaStore.deleteFeedback(id),
+  onRequestPasswordReset: () => betaAdmin.createResetToken()
 });
 
 const mcpOAuth = createMcpOAuth({
@@ -670,6 +672,25 @@ app.post('/api/beta/admin/login', betaAdminLimiter, async (req, res) => {
 app.post('/api/beta/admin/logout', betaAdminLimiter, (req, res) => {
   betaAdmin.logout(betaAdmin.extractBearerToken(req));
   res.json({ ok: true });
+});
+
+app.post('/api/beta/admin/change-password', betaAdminLimiter, async (req, res) => {
+  try {
+    const token = betaAdmin.extractBearerToken(req);
+    const session = await betaAdmin.changePassword(token, req.body?.newPassword);
+    res.json(session);
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+app.post('/api/beta/admin/reset', betaResetLimiter, async (req, res) => {
+  try {
+    const session = await betaAdmin.resetPasswordWithCode(req.body?.code, req.body?.newPassword);
+    res.json(session);
+  } catch (err) {
+    res.status(err.status || 401).json({ error: err.message });
+  }
 });
 
 app.delete('/api/beta/feedback/:id', betaAdminLimiter, async (req, res) => {

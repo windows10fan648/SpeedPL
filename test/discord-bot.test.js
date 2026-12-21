@@ -5,6 +5,7 @@ const { PermissionFlagsBits } = require('discord.js');
 const {
   parseSetChannelCommand,
   parseRemoveReviewCommand,
+  parseResetPasswordCommand,
   buildFeedbackEmbed,
   createDiscordFeedbackBot
 } = require('../lib/discord-bot');
@@ -251,4 +252,58 @@ test('Discord !removereview enforces admin auth, handles missing reviews, and em
   assert.equal(ok.ok, true);
   assert.deepEqual(removed, ['bf_12345_abcd']);
   assert.deepEqual(replies[replies.length - 1].allowedMentions, { parse: [] });
+});
+
+test('Discord !resetadminpassword sends one-time code via DM only to verified admins', async () => {
+  assert.equal(parseResetPasswordCommand('!resetadminpassword'), true);
+  assert.equal(parseResetPasswordCommand('!resetadminpassword extra'), false);
+
+  const dms = [];
+  const channelReplies = [];
+  const bot = createDiscordFeedbackBot({
+    appBaseUrl: 'https://speedpl.example',
+    onRequestPasswordReset: () => ({ ok: true, code: 'ONE_TIME_SECRET_CODE', expiresInMinutes: 10 }),
+    logger: { log() {}, error() {} }
+  });
+
+  const makeMsg = (isAdmin, dmShouldFail = false) => ({
+    guildId: '111111111111111111',
+    author: {
+      id: '555555555555555555',
+      bot: false,
+      async send(payload) {
+        if (dmShouldFail) throw new Error('Cannot send messages to this user');
+        dms.push(payload);
+      }
+    },
+    member: {
+      permissions: {
+        has: (p) => isAdmin && p === PermissionFlagsBits.Administrator
+      }
+    },
+    content: '!resetadminpassword',
+    async reply(payload) {
+      channelReplies.push(payload);
+    }
+  });
+
+  // Non-admin blocked, no DM sent
+  const denied = await bot.handleMessage(makeMsg(false));
+  assert.equal(denied.ok, false);
+  assert.equal(denied.reason, 'unauthorized');
+  assert.equal(dms.length, 0);
+
+  // Admin with closed DMs gets friendly error, secret never leaked in channel
+  const blocked = await bot.handleMessage(makeMsg(true, true));
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, 'dm_blocked');
+  assert.equal(channelReplies[channelReplies.length - 1].content.includes('ONE_TIME_SECRET_CODE'), false);
+
+  // Admin receives code via DM only; public reply never contains the code
+  const ok = await bot.handleMessage(makeMsg(true, false));
+  assert.equal(ok.ok, true);
+  assert.equal(dms.length, 1);
+  assert.match(dms[0].content, /ONE_TIME_SECRET_CODE/);
+  assert.match(dms[0].content, /admin_reset=1/);
+  assert.equal(channelReplies[channelReplies.length - 1].content.includes('ONE_TIME_SECRET_CODE'), false);
 });

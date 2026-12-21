@@ -226,8 +226,24 @@
           </form>
           <div id="betaAdminSignedInRow" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; flex-wrap: wrap;" hidden>
             <span class="field-hint" style="margin: 0;">You can now remove any beta review below.</span>
-            <button id="betaAdminLogoutBtn" class="btn secondary btn-sm" type="button">Lock moderation</button>
+            <div style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <button id="betaAdminChangePwToggleBtn" class="btn secondary btn-sm" type="button" hidden>Reset password</button>
+              <button id="betaAdminLogoutBtn" class="btn secondary btn-sm" type="button">Lock moderation</button>
+            </div>
           </div>
+          <form id="betaAdminChangePwForm" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%;" novalidate hidden>
+            <input id="betaAdminNewPassword" class="text-input" type="password" maxlength="128" autocomplete="new-password" style="flex: 1; min-width: 180px;" placeholder="New admin password (min. 8 chars)">
+            <button id="betaAdminChangePwSubmitBtn" class="btn primary btn-sm" type="submit">Update password</button>
+            <button id="betaAdminChangePwCancelBtn" class="btn secondary btn-sm" type="button">Cancel</button>
+            <span id="betaAdminChangePwHint" class="field-hint" style="width: 100%;" aria-live="polite"></span>
+          </form>
+          <form id="betaAdminResetForm" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%;" novalidate hidden>
+            <input id="betaAdminResetCode" class="text-input mono" type="text" maxlength="128" autocomplete="one-time-code" style="flex: 1; min-width: 160px;" placeholder="One-time reset code">
+            <input id="betaAdminResetNewPw" class="text-input" type="password" maxlength="128" autocomplete="new-password" style="flex: 1; min-width: 180px;" placeholder="New admin password (min. 8 chars)">
+            <button id="betaAdminResetSubmitBtn" class="btn primary btn-sm" type="submit">Reset password</button>
+            <button id="betaAdminResetCancelBtn" class="btn secondary btn-sm" type="button">Close</button>
+            <span id="betaAdminResetHint" class="field-hint" style="width: 100%;" aria-live="polite">Enter the one-time code sent to your Discord DMs.</span>
+          </form>
         </div>
 
         <div id="betaFeedbackList" class="beta-feedback-list" aria-live="polite"></div>
@@ -275,6 +291,10 @@
       let adminToken = '';
       let adminState = { configured: false, envConfigured: false, authenticated: false };
       let pendingDeleteId = '';
+      let resetModeActive = false;
+      try {
+        resetModeActive = new URLSearchParams(window.location.search).get('admin_reset') === '1';
+      } catch (e) {}
 
       function resolveLang() {
         try {
@@ -411,6 +431,9 @@
         const submitBtn = document.getElementById('betaAdminSubmitBtn');
         const hint = document.getElementById('betaAdminHint');
         const signedInRow = document.getElementById('betaAdminSignedInRow');
+        const changePwToggleBtn = document.getElementById('betaAdminChangePwToggleBtn');
+        const changePwForm = document.getElementById('betaAdminChangePwForm');
+        const resetForm = document.getElementById('betaAdminResetForm');
 
         if (toggleBtn) {
           toggleBtn.textContent = adminState.authenticated ? 'Lock' : 'Manage';
@@ -418,11 +441,21 @@
         if (authForm && signedInRow) {
           if (adminState.authenticated) {
             authForm.hidden = true;
+            if (resetForm) resetForm.hidden = true;
             signedInRow.hidden = false;
+            if (changePwToggleBtn) changePwToggleBtn.hidden = Boolean(adminState.envConfigured);
+            if (bar) bar.hidden = false;
+          } else if (resetModeActive && !adminState.envConfigured) {
+            authForm.hidden = true;
+            signedInRow.hidden = true;
+            if (changePwForm) changePwForm.hidden = true;
+            if (resetForm) resetForm.hidden = false;
             if (bar) bar.hidden = false;
           } else {
             authForm.hidden = false;
             signedInRow.hidden = true;
+            if (changePwForm) changePwForm.hidden = true;
+            if (resetForm) resetForm.hidden = true;
             if (pwInput) {
               pwInput.autocomplete = adminState.configured ? 'current-password' : 'new-password';
               pwInput.placeholder = adminState.configured
@@ -789,6 +822,106 @@
             hint.dataset.custom = '1';
             hint.textContent = 'Network error while signing in.';
           }
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+
+      document.getElementById('betaAdminChangePwToggleBtn')?.addEventListener('click', () => {
+        const form = document.getElementById('betaAdminChangePwForm');
+        const hint = document.getElementById('betaAdminChangePwHint');
+        if (!form) return;
+        form.hidden = !form.hidden;
+        if (hint) hint.textContent = '';
+        if (!form.hidden) document.getElementById('betaAdminNewPassword')?.focus();
+      });
+
+      document.getElementById('betaAdminChangePwCancelBtn')?.addEventListener('click', () => {
+        const form = document.getElementById('betaAdminChangePwForm');
+        const pw = document.getElementById('betaAdminNewPassword');
+        if (form) form.hidden = true;
+        if (pw) pw.value = '';
+      });
+
+      document.getElementById('betaAdminChangePwForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pwInput = document.getElementById('betaAdminNewPassword');
+        const hint = document.getElementById('betaAdminChangePwHint');
+        const submitBtn = document.getElementById('betaAdminChangePwSubmitBtn');
+        const newPassword = pwInput ? pwInput.value : '';
+        if (!adminToken || !newPassword) return;
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const res = await fetch('/api/beta/admin/change-password', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: 'Bearer ' + adminToken
+            },
+            body: JSON.stringify({ newPassword })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            if (hint) hint.textContent = data.error || 'Could not update password.';
+            return;
+          }
+          adminToken = data.token || adminToken;
+          if (pwInput) pwInput.value = '';
+          if (hint) hint.textContent = 'Admin password updated. Other sessions signed out.';
+        } catch (err) {
+          if (hint) hint.textContent = 'Network error while updating password.';
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+
+      document.getElementById('betaAdminResetCancelBtn')?.addEventListener('click', () => {
+        resetModeActive = false;
+        const bar = document.getElementById('betaAdminBar');
+        if (bar) bar.hidden = true;
+        renderAdminUI();
+      });
+
+      document.getElementById('betaAdminResetForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const codeInput = document.getElementById('betaAdminResetCode');
+        const pwInput = document.getElementById('betaAdminResetNewPw');
+        const hint = document.getElementById('betaAdminResetHint');
+        const submitBtn = document.getElementById('betaAdminResetSubmitBtn');
+        const code = codeInput ? codeInput.value.trim() : '';
+        const newPassword = pwInput ? pwInput.value : '';
+        if (!code || !newPassword) {
+          if (hint) hint.textContent = 'Enter both your reset code and a new password.';
+          return;
+        }
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const res = await fetch('/api/beta/admin/reset', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, newPassword })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            if (hint) hint.textContent = data.error || 'Invalid or expired reset code.';
+            return;
+          }
+          resetModeActive = false;
+          adminToken = data.token || '';
+          adminState.configured = true;
+          adminState.authenticated = Boolean(adminToken);
+          if (codeInput) codeInput.value = '';
+          if (pwInput) pwInput.value = '';
+          if (hint) hint.textContent = '';
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('admin_reset');
+            window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+          } catch (err) {}
+          renderAdminUI();
+          renderFeedbackList(latestFeedbackItems);
+        } catch (err) {
+          if (hint) hint.textContent = 'Network error while resetting password.';
         } finally {
           if (submitBtn) submitBtn.disabled = false;
         }

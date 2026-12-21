@@ -206,3 +206,61 @@ test('Review removal requires admin auth, locks first-run setup, avoids wildcard
     await srv.close();
   }
 });
+
+test('Admin password change and single-use reset code enforce auth, attempt limit, and session invalidation', async () => {
+  const { createBetaAdmin } = require('../lib/beta-admin');
+  const admin = createBetaAdmin({ envResetKey: () => 'RecoveryKey_XYZ_987' });
+  const initial = await admin.setupInitialPassword('FirstPassword123!');
+
+  // Unauthenticated password change fails
+  await assert.rejects(() => admin.changePassword('bad-token', 'NewPassword456!'), (err) => err.status === 401);
+
+  // Signed-in admin can change password and old token is revoked
+  const rotated = await admin.changePassword(initial.token, 'SecondPassword456!');
+  assert.equal(admin.verifyRequest({ headers: { authorization: `Bearer ${initial.token}` } }), false);
+  assert.equal(admin.verifyRequest({ headers: { authorization: `Bearer ${rotated.token}` } }), true);
+
+  // Issue single-use reset code and confirm 5 wrong attempts wipe it
+  const issued = admin.createResetToken();
+  assert.equal(issued.ok, true);
+  for (let i = 0; i < 5; i++) {
+    await assert.rejects(() => admin.resetPasswordWithCode('wrong-code', 'ThirdPassword789!'), (err) => err.status === 401);
+  }
+  await assert.rejects(() => admin.resetPasswordWithCode(issued.code, 'ThirdPassword789!'), (err) => err.status === 401);
+
+  // Fresh single-use reset code works once and cannot be reused
+  const issued2 = admin.createResetToken();
+  const afterReset = await admin.resetPasswordWithCode(issued2.code, 'ThirdPassword789!');
+  assert.equal(admin.verifyRequest({ headers: { authorization: `Bearer ${rotated.token}` } }), false);
+  assert.equal(admin.verifyRequest({ headers: { authorization: `Bearer ${afterReset.token}` } }), true);
+  await assert.rejects(() => admin.resetPasswordWithCode(issued2.code, 'FourthPassword000!'), (err) => err.status === 401);
+
+  // Recovery key works when configured
+  const afterRecovery = await admin.resetPasswordWithCode('RecoveryKey_XYZ_987', 'FinalPassword999!');
+  assert.equal(admin.verifyRequest({ headers: { authorization: `Bearer ${afterRecovery.token}` } }), true);
+  const reLogin = await admin.login('FinalPassword999!');
+  assert.ok(reLogin.token);
+});
+
+test('POST /api/beta/admin/reset and change-password reject unauthenticated calls and omit wildcard CORS', async () => {
+  const srv = await startServer();
+  try {
+    const chgUnauth = await fetch(`${srv.baseUrl}/api/beta/admin/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newPassword: 'AttemptChange123!' })
+    });
+    assert.equal(chgUnauth.status, 401);
+    assert.equal(chgUnauth.headers.get('access-control-allow-origin'), null);
+
+    const resetBad = await fetch(`${srv.baseUrl}/api/beta/admin/reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'not-a-valid-code', newPassword: 'AttemptReset123!' })
+    });
+    assert.equal(resetBad.status, 401);
+    assert.equal(resetBad.headers.get('access-control-allow-origin'), null);
+  } finally {
+    await srv.close();
+  }
+});
