@@ -35,6 +35,7 @@ const {
 } = require('./lib/groq');
 const { createThemeStore } = require('./lib/themes');
 const { createBetaStore } = require('./lib/beta');
+const { createDiscordFeedbackBot } = require('./lib/discord-bot');
 const { createMcpOAuth } = require('./lib/mcp-oauth');
 const { createMcpRouter } = require('./lib/mcp');
 
@@ -50,6 +51,7 @@ let dbType = null; // 'pg' | 'mysql'
 let pgPool = null;
 let mysqlPool = null;
 let dbReady = false;
+let discordBot = null;
 
 const rawDbUrl = process.env.DATABASE_URL || '';
 const explicitPg = /^postgres(ql)?:\/\//i.test(rawDbUrl);
@@ -141,8 +143,16 @@ if (pgUrl) {
         note TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
-    `)).then(() => { dbReady = true; })
-      .catch((err) => { console.error('Database init failed:', err.message); });
+    `)).then(() => pgPool.query(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `)).then(() => {
+      dbReady = true;
+      return discordBot?.hydrateConfig();
+    }).catch((err) => { console.error('Database init failed:', err.message); });
   } catch (err) {
     console.error('Database config failed:', err.message);
     pgPool = null;
@@ -193,7 +203,11 @@ if (pgUrl) {
         .then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS oauth_clients (client_id VARCHAR(255) PRIMARY KEY, client_data JSON NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`))
         .then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS beta_testers (id VARCHAR(64) PRIMARY KEY, name VARCHAR(64) NOT NULL, email VARCHAR(128) NOT NULL UNIQUE, tester_code VARCHAR(32) NOT NULL, platform VARCHAR(32) NOT NULL, joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`))
         .then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS beta_feedback (id VARCHAR(64) PRIMARY KEY, tester_name VARCHAR(64) NOT NULL, feature_key VARCHAR(64) NOT NULL, rating INT NOT NULL, note VARCHAR(420) NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`))
-        .then(() => { dbReady = true; })
+        .then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS app_settings (setting_key VARCHAR(64) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`))
+        .then(() => {
+          dbReady = true;
+          return discordBot?.hydrateConfig();
+        })
         .catch((err) => { console.error('Database init failed:', err.message); });
     } catch (err) {
       console.error('Database config failed:', err.message);
@@ -553,6 +567,13 @@ const betaStore = createBetaStore({
   getMysqlPool: () => mysqlPool
 });
 
+discordBot = createDiscordFeedbackBot({
+  dbEnabled,
+  getDbType: () => dbType,
+  getPgPool: () => pgPool,
+  getMysqlPool: () => mysqlPool
+});
+
 const mcpOAuth = createMcpOAuth({
   dbEnabled,
   getDbType: () => dbType,
@@ -590,6 +611,10 @@ app.post('/api/beta/feedback', betaFeedbackLimiter, async (req, res) => {
       featureKey: b.featureKey,
       rating: b.rating,
       note: b.note
+    });
+    // Relay to Discord without blocking or failing the beta feedback response.
+    discordBot.sendFeedback(feedback).catch((err) => {
+      console.error('Discord feedback relay error:', err.message);
     });
     res.status(201).json({ feedback });
   } catch (err) {
@@ -753,7 +778,10 @@ function finiteOrNull(value, integer = false) {
 if (require.main === module) {
   app.listen(PORT, HOST, () => {
     console.log(`SpeedPL listening on http://${HOST}:${PORT}`);
+    discordBot.start().catch((err) => {
+      console.error('Discord bot start failed:', err.message);
+    });
   });
 }
 
-module.exports = { app, themeStore, betaStore, mcpOAuth };
+module.exports = { app, themeStore, betaStore, discordBot, mcpOAuth };
