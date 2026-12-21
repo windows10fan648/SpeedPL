@@ -35,6 +35,7 @@ const {
 } = require('./lib/groq');
 const { createThemeStore } = require('./lib/themes');
 const { createBetaStore } = require('./lib/beta');
+const { createBetaAdmin } = require('./lib/beta-admin');
 const { createDiscordFeedbackBot } = require('./lib/discord-bot');
 const { createMcpOAuth } = require('./lib/mcp-oauth');
 const { createMcpRouter } = require('./lib/mcp');
@@ -52,6 +53,7 @@ let pgPool = null;
 let mysqlPool = null;
 let dbReady = false;
 let discordBot = null;
+let betaAdmin = null;
 
 const rawDbUrl = process.env.DATABASE_URL || '';
 const explicitPg = /^postgres(ql)?:\/\//i.test(rawDbUrl);
@@ -151,7 +153,10 @@ if (pgUrl) {
       )
     `)).then(() => {
       dbReady = true;
-      return discordBot?.hydrateConfig();
+      return Promise.all([
+        discordBot?.hydrateConfig(),
+        betaAdmin?.hydrate()
+      ]);
     }).catch((err) => { console.error('Database init failed:', err.message); });
   } catch (err) {
     console.error('Database config failed:', err.message);
@@ -206,7 +211,10 @@ if (pgUrl) {
         .then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS app_settings (setting_key VARCHAR(64) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`))
         .then(() => {
           dbReady = true;
-          return discordBot?.hydrateConfig();
+          return Promise.all([
+            discordBot?.hydrateConfig(),
+            betaAdmin?.hydrate()
+          ]);
         })
         .catch((err) => { console.error('Database init failed:', err.message); });
     } catch (err) {
@@ -316,7 +324,12 @@ app.get('/vendor/i18n.js', (req, res) => {
 });
 
 // Permissive CORS for speed endpoints so configured remote nodes can be tested.
+// Skip wildcard CORS for authenticated moderation routes.
 app.use('/api', (req, res, next) => {
+  const isModerationRoute =
+    req.path.startsWith('/beta/admin') ||
+    (req.path.startsWith('/beta/feedback/') && req.method === 'DELETE');
+  if (isModerationRoute) return next();
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -334,6 +347,7 @@ const historyReadLimiter = rateLimit({ windowMs: 60 * 1000, max: 90, message: { 
 const historyWriteLimiter = rateLimit({ windowMs: 60 * 1000, max: 45, message: { error: 'Too many history writes.' } });
 const betaJoinLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, message: { error: 'Too many beta enrollment requests.' } });
 const betaFeedbackLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, message: { error: 'Too many beta feedback submissions.' } });
+const betaAdminLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, message: { error: 'Too many admin requests.' } });
 
 function isGroqConfigured() {
   const apiKey = process.env.GROQ_API_KEY;
@@ -567,11 +581,19 @@ const betaStore = createBetaStore({
   getMysqlPool: () => mysqlPool
 });
 
-discordBot = createDiscordFeedbackBot({
+betaAdmin = createBetaAdmin({
   dbEnabled,
   getDbType: () => dbType,
   getPgPool: () => pgPool,
   getMysqlPool: () => mysqlPool
+});
+
+discordBot = createDiscordFeedbackBot({
+  dbEnabled,
+  getDbType: () => dbType,
+  getPgPool: () => pgPool,
+  getMysqlPool: () => mysqlPool,
+  onRemoveReview: (id) => betaStore.deleteFeedback(id)
 });
 
 const mcpOAuth = createMcpOAuth({
@@ -617,6 +639,49 @@ app.post('/api/beta/feedback', betaFeedbackLimiter, async (req, res) => {
       console.error('Discord feedback relay error:', err.message);
     });
     res.status(201).json({ feedback });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get('/api/beta/admin/status', betaAdminLimiter, (req, res) => {
+  const token = betaAdmin.extractBearerToken(req);
+  res.json(betaAdmin.getStatus(token));
+});
+
+app.post('/api/beta/admin/setup', betaAdminLimiter, async (req, res) => {
+  try {
+    const session = await betaAdmin.setupInitialPassword(req.body?.password);
+    res.status(201).json(session);
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+app.post('/api/beta/admin/login', betaAdminLimiter, async (req, res) => {
+  try {
+    const session = await betaAdmin.login(req.body?.password);
+    res.json(session);
+  } catch (err) {
+    res.status(err.status || 401).json({ error: err.message });
+  }
+});
+
+app.post('/api/beta/admin/logout', betaAdminLimiter, (req, res) => {
+  betaAdmin.logout(betaAdmin.extractBearerToken(req));
+  res.json({ ok: true });
+});
+
+app.delete('/api/beta/feedback/:id', betaAdminLimiter, async (req, res) => {
+  if (!betaAdmin.verifyRequest(req)) {
+    return res.status(401).json({ error: 'Admin sign-in is required to remove reviews.' });
+  }
+  try {
+    const result = await betaStore.deleteFeedback(req.params.id);
+    if (!result.deleted) {
+      return res.status(404).json({ error: 'Review not found.' });
+    }
+    res.json({ ok: true, id: result.id });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -784,4 +849,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, themeStore, betaStore, discordBot, mcpOAuth };
+module.exports = { app, themeStore, betaStore, betaAdmin, discordBot, mcpOAuth };

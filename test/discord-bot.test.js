@@ -4,6 +4,7 @@ const http = require('node:http');
 const { PermissionFlagsBits } = require('discord.js');
 const {
   parseSetChannelCommand,
+  parseRemoveReviewCommand,
   buildFeedbackEmbed,
   createDiscordFeedbackBot
 } = require('../lib/discord-bot');
@@ -190,4 +191,64 @@ test('POST /api/beta/feedback triggers Discord relay without failing when Discor
     discordBot.sendFeedback = prevSend;
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('Discord !removereview enforces admin auth, handles missing reviews, and embed includes ID', async () => {
+  const embedWithId = buildFeedbackEmbed({
+    id: 'bf_12345_abcd',
+    testerName: 'Tomek',
+    featureKey: 'general',
+    rating: 4,
+    note: 'Nice update.'
+  });
+  assert.match(embedWithId.footer.text, /bf_12345_abcd/);
+
+  assert.deepEqual(parseRemoveReviewCommand('!removereview bf_12345_abcd'), {
+    matched: true,
+    reviewId: 'bf_12345_abcd'
+  });
+  assert.deepEqual(parseRemoveReviewCommand('!deletereview bf_99999_ef01'), {
+    matched: true,
+    reviewId: 'bf_99999_ef01'
+  });
+  assert.equal(parseRemoveReviewCommand('!removereview').reviewId, null);
+
+  const removed = [];
+  const replies = [];
+  const bot = createDiscordFeedbackBot({
+    onRemoveReview: async (id) => {
+      if (id === 'bf_12345_abcd') {
+        removed.push(id);
+        return { deleted: true, id };
+      }
+      return { deleted: false, id };
+    },
+    logger: { log() {}, error() {} }
+  });
+
+  const makeMsg = (content, isAdmin) => ({
+    guildId: '111111111111111111',
+    author: { id: '555555555555555555', bot: false },
+    member: {
+      permissions: {
+        has: (p) => isAdmin && p === PermissionFlagsBits.ManageGuild
+      }
+    },
+    content,
+    async reply(payload) { replies.push(payload); }
+  });
+
+  const denied = await bot.handleMessage(makeMsg('!removereview bf_12345_abcd', false));
+  assert.equal(denied.ok, false);
+  assert.equal(denied.reason, 'unauthorized');
+  assert.equal(removed.length, 0);
+
+  const missing = await bot.handleMessage(makeMsg('!removereview bf_does_not_exist', true));
+  assert.equal(missing.ok, false);
+  assert.equal(missing.reason, 'not_found');
+
+  const ok = await bot.handleMessage(makeMsg('!removereview bf_12345_abcd', true));
+  assert.equal(ok.ok, true);
+  assert.deepEqual(removed, ['bf_12345_abcd']);
+  assert.deepEqual(replies[replies.length - 1].allowedMentions, { parse: [] });
 });

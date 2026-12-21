@@ -209,12 +209,27 @@
       </div>
 
       <div class="panel">
-        <div class="panel-header-inline">
+        <div class="panel-header-inline wrap">
           <div>
             <h2>Recent Beta Notes</h2>
             <p class="meta-line">Public notes from enrolled testers (no email addresses shown).</p>
           </div>
+          <button id="betaAdminToggleBtn" class="btn secondary btn-sm" type="button">Manage</button>
         </div>
+
+        <div id="betaAdminBar" class="confirm-bar" style="border-color: var(--border); background: var(--panel-2-surface);" hidden>
+          <form id="betaAdminAuthForm" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%;" novalidate>
+            <input id="betaAdminPassword" class="text-input" type="password" maxlength="128" style="flex: 1; min-width: 180px;" placeholder="Admin password">
+            <button id="betaAdminSubmitBtn" class="btn primary btn-sm" type="submit">Sign in</button>
+            <button id="betaAdminCancelBtn" class="btn secondary btn-sm" type="button">Close</button>
+            <span id="betaAdminHint" class="field-hint" style="width: 100%;" aria-live="polite"></span>
+          </form>
+          <div id="betaAdminSignedInRow" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; flex-wrap: wrap;" hidden>
+            <span class="field-hint" style="margin: 0;">You can now remove any beta review below.</span>
+            <button id="betaAdminLogoutBtn" class="btn secondary btn-sm" type="button">Lock moderation</button>
+          </div>
+        </div>
+
         <div id="betaFeedbackList" class="beta-feedback-list" aria-live="polite"></div>
       </div>
     </section>
@@ -256,6 +271,10 @@
       };
 
       let betaFeatures = [];
+      let latestFeedbackItems = [];
+      let adminToken = '';
+      let adminState = { configured: false, envConfigured: false, authenticated: false };
+      let pendingDeleteId = '';
 
       function resolveLang() {
         try {
@@ -384,12 +403,96 @@
         updateFlagCount();
       }
 
+      function renderAdminUI() {
+        const toggleBtn = document.getElementById('betaAdminToggleBtn');
+        const bar = document.getElementById('betaAdminBar');
+        const authForm = document.getElementById('betaAdminAuthForm');
+        const pwInput = document.getElementById('betaAdminPassword');
+        const submitBtn = document.getElementById('betaAdminSubmitBtn');
+        const hint = document.getElementById('betaAdminHint');
+        const signedInRow = document.getElementById('betaAdminSignedInRow');
+
+        if (toggleBtn) {
+          toggleBtn.textContent = adminState.authenticated ? 'Lock' : 'Manage';
+        }
+        if (authForm && signedInRow) {
+          if (adminState.authenticated) {
+            authForm.hidden = true;
+            signedInRow.hidden = false;
+            if (bar) bar.hidden = false;
+          } else {
+            authForm.hidden = false;
+            signedInRow.hidden = true;
+            if (pwInput) {
+              pwInput.autocomplete = adminState.configured ? 'current-password' : 'new-password';
+              pwInput.placeholder = adminState.configured
+                ? 'Enter admin password to remove reviews'
+                : 'Claim admin password (min. 8 chars)';
+            }
+            if (submitBtn) {
+              submitBtn.textContent = adminState.configured ? 'Sign in' : 'Set password';
+            }
+            if (hint && !hint.dataset.custom) {
+              hint.textContent = adminState.configured
+                ? 'Sign in with your admin password to remove beta reviews.'
+                : 'First-run setup: choose an admin password to protect review removal.';
+            }
+          }
+        }
+      }
+
+      async function loadAdminStatus() {
+        try {
+          const headers = adminToken ? { Authorization: 'Bearer ' + adminToken } : {};
+          const res = await fetch('/api/beta/admin/status', { headers });
+          if (!res.ok) return;
+          const data = await res.json();
+          adminState = {
+            configured: Boolean(data.configured),
+            envConfigured: Boolean(data.envConfigured),
+            authenticated: Boolean(data.authenticated)
+          };
+          if (!adminState.authenticated) adminToken = '';
+          renderAdminUI();
+          renderFeedbackList(latestFeedbackItems);
+        } catch (e) {}
+      }
+
+      async function deleteReviewById(id) {
+        if (!adminToken || !id) return;
+        const hint = document.getElementById('betaAdminHint');
+        try {
+          const res = await fetch('/api/beta/feedback/' + encodeURIComponent(id), {
+            method: 'DELETE',
+            headers: { Authorization: 'Bearer ' + adminToken }
+          });
+          if (res.status === 401) {
+            adminToken = '';
+            adminState.authenticated = false;
+            pendingDeleteId = '';
+            renderAdminUI();
+            if (hint) {
+              hint.dataset.custom = '1';
+              hint.textContent = 'Session expired. Sign in again to remove reviews.';
+            }
+            renderFeedbackList(latestFeedbackItems);
+            return;
+          }
+          if (!res.ok) {
+            return;
+          }
+          pendingDeleteId = '';
+          await loadBetaStatus();
+        } catch (e) {}
+      }
+
       function renderFeedbackList(items) {
+        latestFeedbackItems = Array.isArray(items) ? items : [];
         const list = document.getElementById('betaFeedbackList');
         if (!list) return;
         list.textContent = '';
 
-        if (!items || !items.length) {
+        if (!latestFeedbackItems.length) {
           const empty = document.createElement('div');
           empty.className = 'use-case-empty';
           empty.textContent = 'No beta notes yet. Be the first tester to share feedback.';
@@ -397,7 +500,7 @@
           return;
         }
 
-        for (const item of items) {
+        for (const item of latestFeedbackItems) {
           const row = document.createElement('div');
           row.className = 'beta-feedback-item';
 
@@ -410,12 +513,50 @@
           who.appendChild(strong);
           who.appendChild(document.createTextNode(' · ' + (FEATURE_LABELS[item.featureKey] || 'General')));
 
+          const right = document.createElement('span');
+          right.style.display = 'inline-flex';
+          right.style.alignItems = 'center';
+          right.style.gap = '8px';
+
           const rating = document.createElement('span');
           rating.className = 'mono';
           rating.textContent = String(item.rating || 5) + '/5';
+          right.appendChild(rating);
+
+          if (adminState.authenticated && item.id) {
+            if (pendingDeleteId === item.id) {
+              const confirmBtn = document.createElement('button');
+              confirmBtn.type = 'button';
+              confirmBtn.className = 'btn danger btn-sm';
+              confirmBtn.textContent = 'Confirm';
+              confirmBtn.addEventListener('click', () => deleteReviewById(item.id));
+
+              const cancelBtn = document.createElement('button');
+              cancelBtn.type = 'button';
+              cancelBtn.className = 'btn secondary btn-sm';
+              cancelBtn.textContent = 'Cancel';
+              cancelBtn.addEventListener('click', () => {
+                pendingDeleteId = '';
+                renderFeedbackList(latestFeedbackItems);
+              });
+
+              right.appendChild(confirmBtn);
+              right.appendChild(cancelBtn);
+            } else {
+              const removeBtn = document.createElement('button');
+              removeBtn.type = 'button';
+              removeBtn.className = 'btn danger-ghost btn-sm';
+              removeBtn.textContent = 'Remove';
+              removeBtn.addEventListener('click', () => {
+                pendingDeleteId = item.id;
+                renderFeedbackList(latestFeedbackItems);
+              });
+              right.appendChild(removeBtn);
+            }
+          }
 
           head.appendChild(who);
-          head.appendChild(rating);
+          head.appendChild(right);
 
           const note = document.createElement('div');
           note.className = 'beta-feedback-note';
@@ -562,6 +703,97 @@
         }
       });
 
+      document.getElementById('betaAdminToggleBtn')?.addEventListener('click', async () => {
+        const bar = document.getElementById('betaAdminBar');
+        const hint = document.getElementById('betaAdminHint');
+        if (adminState.authenticated) {
+          if (adminToken) {
+            await fetch('/api/beta/admin/logout', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + adminToken }
+            }).catch(() => {});
+          }
+          adminToken = '';
+          pendingDeleteId = '';
+          adminState.authenticated = false;
+          if (bar) bar.hidden = true;
+          renderAdminUI();
+          renderFeedbackList(latestFeedbackItems);
+          return;
+        }
+        if (hint) delete hint.dataset.custom;
+        if (bar) bar.hidden = !bar.hidden;
+        if (bar && !bar.hidden) {
+          await loadAdminStatus();
+          document.getElementById('betaAdminPassword')?.focus();
+        }
+      });
+
+      document.getElementById('betaAdminCancelBtn')?.addEventListener('click', () => {
+        const bar = document.getElementById('betaAdminBar');
+        if (bar) bar.hidden = true;
+      });
+
+      document.getElementById('betaAdminLogoutBtn')?.addEventListener('click', async () => {
+        if (adminToken) {
+          await fetch('/api/beta/admin/logout', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + adminToken }
+          }).catch(() => {});
+        }
+        adminToken = '';
+        pendingDeleteId = '';
+        adminState.authenticated = false;
+        const bar = document.getElementById('betaAdminBar');
+        if (bar) bar.hidden = true;
+        renderAdminUI();
+        renderFeedbackList(latestFeedbackItems);
+      });
+
+      document.getElementById('betaAdminAuthForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pwInput = document.getElementById('betaAdminPassword');
+        const hint = document.getElementById('betaAdminHint');
+        const submitBtn = document.getElementById('betaAdminSubmitBtn');
+        const password = pwInput ? pwInput.value : '';
+        if (!password) return;
+
+        const endpoint = adminState.configured ? '/api/beta/admin/login' : '/api/beta/admin/setup';
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            if (hint) {
+              hint.dataset.custom = '1';
+              hint.textContent = data.error || 'Authentication failed.';
+            }
+            return;
+          }
+          adminToken = data.token || '';
+          adminState.configured = true;
+          adminState.authenticated = Boolean(adminToken);
+          if (pwInput) pwInput.value = '';
+          if (hint) {
+            delete hint.dataset.custom;
+            hint.textContent = '';
+          }
+          renderAdminUI();
+          renderFeedbackList(latestFeedbackItems);
+        } catch (err) {
+          if (hint) {
+            hint.dataset.custom = '1';
+            hint.textContent = 'Network error while signing in.';
+          }
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+
       window.addEventListener('speedpl:themechange', () => {
         updatePerfUI();
         renderFeatureList();
@@ -575,6 +807,7 @@
       updatePerfUI();
       renderProfile();
       loadBetaStatus();
+      loadAdminStatus();
     })();
   </script>
 </body>

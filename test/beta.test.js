@@ -108,3 +108,101 @@ test('Beta feedback validates note length and publishes safe public notes', asyn
     await srv.close();
   }
 });
+
+test('Review removal requires admin auth, locks first-run setup, avoids wildcard CORS, and revokes on logout', async () => {
+  const { createBetaAdmin } = require('../lib/beta-admin');
+  const envAdmin = createBetaAdmin({ envPassword: () => 'ServerSecret123!' });
+  await assert.rejects(() => envAdmin.setupInitialPassword('AttemptOverride99'), (err) => err.status === 409);
+  const envSession = await envAdmin.login('ServerSecret123!');
+  assert.equal(envAdmin.verifyRequest({ headers: { authorization: `Bearer ${envSession.token}` } }), true);
+
+  const srv = await startServer();
+  try {
+    // Submit a review to delete
+    const created = await (await fetch(`${srv.baseUrl}/api/beta/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        testerName: 'Moderator Target',
+        featureKey: 'general',
+        rating: 2,
+        note: 'This test review should be removable by an admin.'
+      })
+    })).json();
+    const reviewId = created.feedback.id;
+
+    // Unauthenticated delete is rejected and has no wildcard CORS header
+    const unauthDel = await fetch(`${srv.baseUrl}/api/beta/feedback/${encodeURIComponent(reviewId)}`, {
+      method: 'DELETE'
+    });
+    assert.equal(unauthDel.status, 401);
+    assert.equal(unauthDel.headers.get('access-control-allow-origin'), null);
+
+    // Reject short first-run password
+    const weakSetup = await fetch(`${srv.baseUrl}/api/beta/admin/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'short' })
+    });
+    assert.equal(weakSetup.status, 400);
+
+    // Claim initial admin password
+    const setupRes = await fetch(`${srv.baseUrl}/api/beta/admin/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'MyAdminPassword42!' })
+    });
+    assert.equal(setupRes.status, 201);
+    const { token } = await setupRes.json();
+    assert.ok(token && token.length >= 32);
+
+    // Second setup attempt is locked
+    const lockedSetup = await fetch(`${srv.baseUrl}/api/beta/admin/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'AnotherPassword99!' })
+    });
+    assert.equal(lockedSetup.status, 409);
+
+    // Wrong login password rejected
+    const badLogin = await fetch(`${srv.baseUrl}/api/beta/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'WrongPassword!' })
+    });
+    assert.equal(badLogin.status, 401);
+
+    // Authenticated delete removes the review
+    const delRes = await fetch(`${srv.baseUrl}/api/beta/feedback/${encodeURIComponent(reviewId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(delRes.status, 200);
+
+    // Deleting again returns 404
+    const delAgain = await fetch(`${srv.baseUrl}/api/beta/feedback/${encodeURIComponent(reviewId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(delAgain.status, 404);
+
+    // Review no longer appears in public status
+    const status = await (await fetch(`${srv.baseUrl}/api/beta/status`)).json();
+    assert.equal(status.recentFeedback.some((f) => f.id === reviewId), false);
+
+    // Logout revokes token
+    const logoutRes = await fetch(`${srv.baseUrl}/api/beta/admin/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(logoutRes.status, 200);
+
+    const postLogoutDel = await fetch(`${srv.baseUrl}/api/beta/feedback/${encodeURIComponent(reviewId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(postLogoutDel.status, 401);
+  } finally {
+    await srv.close();
+  }
+});
