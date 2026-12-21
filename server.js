@@ -34,6 +34,7 @@ const {
   analyzeWithGroq
 } = require('./lib/groq');
 const { createThemeStore } = require('./lib/themes');
+const { createBetaStore } = require('./lib/beta');
 const { createMcpOAuth } = require('./lib/mcp-oauth');
 const { createMcpRouter } = require('./lib/mcp');
 
@@ -122,6 +123,24 @@ if (pgUrl) {
         client_data JSONB NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `)).then(() => pgPool.query(`
+      CREATE TABLE IF NOT EXISTS beta_testers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        tester_code TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `)).then(() => pgPool.query(`
+      CREATE TABLE IF NOT EXISTS beta_feedback (
+        id TEXT PRIMARY KEY,
+        tester_name TEXT NOT NULL,
+        feature_key TEXT NOT NULL,
+        rating INT NOT NULL,
+        note TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
     `)).then(() => { dbReady = true; })
       .catch((err) => { console.error('Database init failed:', err.message); });
   } catch (err) {
@@ -172,6 +191,8 @@ if (pgUrl) {
         )
        `).then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS themes (id VARCHAR(128) PRIMARY KEY, name VARCHAR(128) NOT NULL, author VARCHAR(64), colors JSON, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`))
         .then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS oauth_clients (client_id VARCHAR(255) PRIMARY KEY, client_data JSON NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`))
+        .then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS beta_testers (id VARCHAR(64) PRIMARY KEY, name VARCHAR(64) NOT NULL, email VARCHAR(128) NOT NULL UNIQUE, tester_code VARCHAR(32) NOT NULL, platform VARCHAR(32) NOT NULL, joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`))
+        .then(() => mysqlPool.query(`CREATE TABLE IF NOT EXISTS beta_feedback (id VARCHAR(64) PRIMARY KEY, tester_name VARCHAR(64) NOT NULL, feature_key VARCHAR(64) NOT NULL, rating INT NOT NULL, note VARCHAR(420) NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`))
         .then(() => { dbReady = true; })
         .catch((err) => { console.error('Database init failed:', err.message); });
     } catch (err) {
@@ -297,6 +318,8 @@ const uploadLimiter = rateLimit({ windowMs: 60 * 1000, max: 600, message: { erro
 const analyzeLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, message: { error: 'Too many AI analysis requests.' } });
 const historyReadLimiter = rateLimit({ windowMs: 60 * 1000, max: 90, message: { error: 'Too many history requests.' } });
 const historyWriteLimiter = rateLimit({ windowMs: 60 * 1000, max: 45, message: { error: 'Too many history writes.' } });
+const betaJoinLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, message: { error: 'Too many beta enrollment requests.' } });
+const betaFeedbackLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, message: { error: 'Too many beta feedback submissions.' } });
 
 function isGroqConfigured() {
   const apiKey = process.env.GROQ_API_KEY;
@@ -319,6 +342,10 @@ app.get('/history', (req, res) => {
 
 app.get('/theme-store', (req, res) => {
   res.render('theme-store', { dbConfigured: dbEnabled(), groqConfigured: isGroqConfigured() });
+});
+
+app.get('/beta', (req, res) => {
+  res.render('beta', { dbConfigured: dbEnabled(), groqConfigured: isGroqConfigured() });
 });
 
 app.get('/api/health', (req, res) => {
@@ -519,6 +546,13 @@ const themeStore = createThemeStore({
   getMysqlPool: () => mysqlPool
 });
 
+const betaStore = createBetaStore({
+  dbEnabled,
+  getDbType: () => dbType,
+  getPgPool: () => pgPool,
+  getMysqlPool: () => mysqlPool
+});
+
 const mcpOAuth = createMcpOAuth({
   dbEnabled,
   getDbType: () => dbType,
@@ -528,6 +562,40 @@ const mcpOAuth = createMcpOAuth({
 
 app.use(mcpOAuth.createOAuthRouter());
 app.use(createMcpRouter({ themeStore, oauth: mcpOAuth }));
+
+app.get('/api/beta/status', async (req, res) => {
+  const status = await betaStore.getPublicStatus();
+  res.json(status);
+});
+
+app.post('/api/beta/join', betaJoinLimiter, async (req, res) => {
+  const b = req.body || {};
+  try {
+    const tester = await betaStore.joinProgram({
+      name: b.name,
+      email: b.email,
+      platform: b.platform
+    });
+    res.status(tester.alreadyEnrolled ? 200 : 201).json({ tester });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/beta/feedback', betaFeedbackLimiter, async (req, res) => {
+  const b = req.body || {};
+  try {
+    const feedback = await betaStore.submitFeedback({
+      testerName: b.testerName,
+      featureKey: b.featureKey,
+      rating: b.rating,
+      note: b.note
+    });
+    res.status(201).json({ feedback });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
 
 app.get('/api/themes', async (req, res) => {
   const themes = await themeStore.listThemes();
@@ -688,4 +756,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, themeStore, mcpOAuth };
+module.exports = { app, themeStore, betaStore, mcpOAuth };

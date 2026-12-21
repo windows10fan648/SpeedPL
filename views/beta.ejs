@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpeedPL Beta — Official Tester Program</title>
+  <meta name="description" content="Join the official SpeedPL Beta tester program for early access to new features, telemetry tools, and low-end hardware Lite Mode.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b14'/%3E%3Cpath d='M7 22a11 11 0 1 1 18 0' fill='none' stroke='%233b82f6' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 17l5-6' stroke='%2310b981' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='17' r='2' fill='%23f8fafc'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme-engine.js"></script>
+</head>
+<body data-db-configured="<%= dbConfigured ? 'true' : 'false' %>" data-groq-configured="<%= groqConfigured ? 'true' : 'false' %>">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-cluster">
+        <a href="/" class="brand-wordmark" aria-label="SpeedPL">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="var(--panel-2)" stroke="var(--border-strong)" stroke-width="1"/>
+            <path d="M7.5 22a10.5 10.5 0 1 1 17 0" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M16 17.5l4.8-5.6" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="16" cy="17.5" r="2" fill="var(--text)"/>
+          </svg>
+          <span>SpeedPL</span>
+        </a>
+        <a href="/beta" class="beta-tag" aria-label="SpeedPL Beta Program">BETA</a>
+      </div>
+      <nav class="topbar-nav" aria-label="Nawigacja główna">
+        <a href="/" class="nav-link" data-i18n="navMeasure">Pomiar</a>
+        <a href="/history" class="nav-link" data-i18n="navHistory">Historia</a>
+        <a href="/theme-store" class="nav-link">Theme Store</a>
+        <a href="/beta" class="nav-link active">Beta</a>
+      </nav>
+      <div class="topbar-actions">
+        <select id="themeSelect" class="theme-select" aria-label="Theme">
+          <option value="system">System</option>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+        <select id="langSelect" class="lang-select" aria-label="Language">
+          <option value="pl">Polski</option>
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="page-intro">
+      <div>
+        <h1>Official Beta Tester Program</h1>
+        <p class="meta-line">
+          <span>Early access to all new features</span>
+          <span aria-hidden="true">·</span>
+          <span>Live feature flags</span>
+          <span aria-hidden="true">·</span>
+          <span>Hardware-adaptive UI Lite mode</span>
+        </p>
+      </div>
+      <a href="/" class="btn secondary btn-sm">Back to Speed Test</a>
+    </section>
+
+    <section class="metric-grid history-kpi-grid" aria-label="Beta program status">
+      <div class="metric">
+        <span class="metric-label">Beta Testers</span>
+        <div class="metric-main">
+          <strong class="mono" id="betaTesterCount">--</strong>
+        </div>
+        <small class="metric-detail">Registered participants</small>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Feedback Notes</span>
+        <div class="metric-main">
+          <strong class="mono" id="betaFeedbackCount">--</strong>
+        </div>
+        <small class="metric-detail">Community reports</small>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Render Mode</span>
+        <div class="metric-main">
+          <strong class="mono" id="betaPerfLabel">Full</strong>
+        </div>
+        <small class="metric-detail mono" id="betaHwHint">Detecting device...</small>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Active Flags</span>
+        <div class="metric-main">
+          <strong class="mono" id="betaFlagCount">--</strong>
+        </div>
+        <small class="metric-detail">Early-access toggles</small>
+      </div>
+    </section>
+
+    <section class="beta-grid">
+      <!-- Left: Official Beta Enrollment -->
+      <div class="panel">
+        <div class="panel-header-inline">
+          <div>
+            <h2>Join the Official Beta</h2>
+            <p class="meta-line">Enroll to receive your tester code and unlock feedback reporting. Emails are never displayed publicly.</p>
+          </div>
+        </div>
+
+        <form id="betaJoinForm" novalidate>
+          <div class="controls-grid">
+            <div class="field">
+              <label for="betaNameInput">Display name</label>
+              <input id="betaNameInput" class="text-input" type="text" maxlength="48" placeholder="e.g. Jan Kowalski" autocomplete="name" required>
+            </div>
+            <div class="field">
+              <label for="betaEmailInput">Email address</label>
+              <input id="betaEmailInput" class="text-input" type="email" maxlength="120" placeholder="you@example.com" autocomplete="email" required>
+            </div>
+            <div class="field field-full">
+              <label for="betaPlatformSelect">Primary device / browser</label>
+              <select id="betaPlatformSelect">
+                <option value="desktop-chrome">Desktop — Chrome / Edge / Brave</option>
+                <option value="desktop-firefox">Desktop — Firefox</option>
+                <option value="desktop-safari">Desktop — Safari</option>
+                <option value="mobile">Phone / Tablet</option>
+                <option value="legacy-hw">Older / Low-end hardware</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <span id="betaJoinStatus" class="field-hint" aria-live="polite"></span>
+            <button id="betaJoinBtn" class="btn primary" type="submit">Join Beta Program</button>
+          </div>
+        </form>
+
+        <div id="betaEnrolledCard" class="beta-enrolled-card" hidden>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <strong id="betaEnrolledName">Beta Tester</strong>
+            <span class="beta-feature-stage" id="betaEnrolledPlatform">desktop</span>
+          </div>
+          <div class="beta-code-line" id="betaEnrolledCode">SPL-BETA-000000</div>
+          <p class="meta-line" style="margin: 0;">You have early access enabled in this browser. Switch any flag on the right to test upcoming features right away.</p>
+          <div style="margin-top: 6px;">
+            <button id="betaResetProfileBtn" class="btn secondary btn-sm" type="button">Switch account on this device</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Early-Access Feature Flags & Performance Mode -->
+      <div class="panel">
+        <div class="panel-header-inline wrap">
+          <div>
+            <h2>Early-Access Feature Flags</h2>
+            <p class="meta-line">Toggle upcoming SpeedPL features live in this browser.</p>
+          </div>
+          <div class="segmented" role="tablist" aria-label="UI Performance Mode" id="perfModeGroup">
+            <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-perf-mode="auto">Auto</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-perf-mode="lite">Lite</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-perf-mode="full">Full</button>
+          </div>
+        </div>
+
+        <div id="betaFeatureList" class="beta-feature-list" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="beta-grid">
+      <div class="panel">
+        <div class="panel-header-inline">
+          <div>
+            <h2>Send Beta Feedback</h2>
+            <p class="meta-line">Report smoothness on older hardware, flag behavior, or ideas for upcoming builds.</p>
+          </div>
+        </div>
+
+        <form id="betaFeedbackForm" novalidate>
+          <div class="controls-grid">
+            <div class="field">
+              <label for="betaFeedbackFeature">Feature</label>
+              <select id="betaFeedbackFeature">
+                <option value="general">General SpeedPL Beta</option>
+                <option value="perf_lite">Low-End Hardware Mode (UI Lite)</option>
+                <option value="live_peak_telemetry">Extended Live Peak Telemetry</option>
+                <option value="instant_tier_label">Instant Connection Tier Tag</option>
+                <option value="experimental_theme_presets">Experimental Theme Presets</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="betaFeedbackRating">Rating</label>
+              <select id="betaFeedbackRating">
+                <option value="5">5 / 5 — Smooth</option>
+                <option value="4">4 / 5 — Good</option>
+                <option value="3">3 / 5 — Okay</option>
+                <option value="2">2 / 5 — Needs work</option>
+                <option value="1">1 / 5 — Issue</option>
+              </select>
+            </div>
+            <div class="field field-full">
+              <label for="betaFeedbackNote">Notes</label>
+              <textarea id="betaFeedbackNote" class="beta-textarea" maxlength="400" placeholder="Share what worked well, frame drops on older hardware, or anything to improve..."></textarea>
+            </div>
+          </div>
+
+          <div style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <span id="betaFeedbackStatus" class="field-hint" aria-live="polite"></span>
+            <button id="betaFeedbackBtn" class="btn primary" type="submit">Submit Feedback</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header-inline">
+          <div>
+            <h2>Recent Beta Notes</h2>
+            <p class="meta-line">Public notes from enrolled testers (no email addresses shown).</p>
+          </div>
+        </div>
+        <div id="betaFeedbackList" class="beta-feedback-list" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>SpeedPL</span>
+      <span aria-hidden="true">·</span>
+      <a href="/">Wróć do testu prędkości</a>
+      <span aria-hidden="true">·</span>
+      <a href="/history">Historia</a>
+      <span aria-hidden="true">·</span>
+      <a href="/theme-store">Theme Store</a>
+    </div>
+  </footer>
+
+  <script src="/vendor/i18n.js"></script>
+  <script>
+    /* global SpeedPLI18n, SpeedPLThemeEngine */
+    (function () {
+      const I18n = window.SpeedPLI18n;
+      const Engine = window.SpeedPLThemeEngine;
+      const LANG_KEY = 'speedpl_lang';
+      const PLATFORM_LABELS = {
+        'desktop-chrome': 'Desktop Chrome/Edge',
+        'desktop-firefox': 'Desktop Firefox',
+        'desktop-safari': 'Desktop Safari',
+        mobile: 'Mobile / Tablet',
+        'legacy-hw': 'Older Hardware',
+        other: 'Other'
+      };
+      const FEATURE_LABELS = {
+        general: 'General',
+        perf_lite: 'UI Lite Mode',
+        live_peak_telemetry: 'Live Peak Telemetry',
+        instant_tier_label: 'Connection Tier Tag',
+        experimental_theme_presets: 'Beta Theme Presets'
+      };
+
+      let betaFeatures = [];
+
+      function resolveLang() {
+        try {
+          const s = localStorage.getItem(LANG_KEY);
+          return (s === 'en' || s === 'fr') ? s : 'pl';
+        } catch (e) {
+          return 'pl';
+        }
+      }
+
+      function applyLanguage(lang) {
+        const norm = I18n.normalizeLang(lang);
+        try { localStorage.setItem(LANG_KEY, norm); } catch (e) {}
+        document.documentElement.lang = norm;
+        const sel = document.getElementById('langSelect');
+        if (sel) sel.value = norm;
+        document.querySelectorAll('[data-i18n]').forEach((node) => {
+          node.textContent = I18n.t(norm, node.dataset.i18n);
+        });
+      }
+
+      function updatePerfUI() {
+        const mode = Engine.getPerfMode();
+        const lite = Engine.isLiteMode();
+        const label = document.getElementById('betaPerfLabel');
+        const hw = document.getElementById('betaHwHint');
+
+        if (label) label.textContent = lite ? 'Lite' : 'Full';
+
+        if (hw) {
+          const parts = [];
+          if (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency > 0) {
+            parts.push(navigator.hardwareConcurrency + ' cores');
+          }
+          if (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory > 0) {
+            parts.push(navigator.deviceMemory + ' GB RAM');
+          }
+          if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            parts.push('reduced motion');
+          }
+          hw.textContent = parts.length ? parts.join(' · ') : (mode === 'auto' ? 'Auto-detect active' : 'Manual override');
+        }
+
+        document.querySelectorAll('#perfModeGroup .seg-btn').forEach((btn) => {
+          const active = btn.dataset.perfMode === mode;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+      }
+
+      function updateFlagCount() {
+        const flags = Engine.getBetaFlags();
+        const keys = Object.keys(flags);
+        const enabled = keys.filter((k) => Boolean(flags[k])).length;
+        const elCount = document.getElementById('betaFlagCount');
+        if (elCount) elCount.textContent = enabled + ' / ' + keys.length;
+      }
+
+      function renderFeatureList() {
+        const container = document.getElementById('betaFeatureList');
+        if (!container) return;
+        container.textContent = '';
+        const flags = Engine.getBetaFlags();
+
+        if (!betaFeatures.length) {
+          const empty = document.createElement('div');
+          empty.className = 'use-case-empty';
+          empty.textContent = 'No beta flags available yet.';
+          container.appendChild(empty);
+          updateFlagCount();
+          return;
+        }
+
+        for (const f of betaFeatures) {
+          const row = document.createElement('div');
+          row.className = 'beta-feature-row';
+
+          const info = document.createElement('div');
+          info.className = 'beta-feature-info';
+
+          const titleLine = document.createElement('div');
+          titleLine.className = 'beta-feature-title-line';
+
+          const title = document.createElement('span');
+          title.className = 'beta-feature-title';
+          title.textContent = f.title;
+
+          const stage = document.createElement('span');
+          stage.className = 'beta-feature-stage';
+          stage.textContent = f.stage || 'Beta';
+
+          titleLine.appendChild(title);
+          titleLine.appendChild(stage);
+
+          const desc = document.createElement('div');
+          desc.className = 'beta-feature-desc';
+          desc.textContent = f.description;
+
+          info.appendChild(titleLine);
+          info.appendChild(desc);
+
+          const label = document.createElement('label');
+          label.className = 'beta-toggle';
+          label.setAttribute('aria-label', 'Toggle ' + f.title);
+
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.checked = Boolean(flags[f.key]);
+          input.addEventListener('change', () => {
+            Engine.setBetaFlag(f.key, input.checked);
+            updatePerfUI();
+            updateFlagCount();
+          });
+
+          const track = document.createElement('span');
+          track.className = 'beta-toggle-track';
+
+          label.appendChild(input);
+          label.appendChild(track);
+
+          row.appendChild(info);
+          row.appendChild(label);
+          container.appendChild(row);
+        }
+
+        updateFlagCount();
+      }
+
+      function renderFeedbackList(items) {
+        const list = document.getElementById('betaFeedbackList');
+        if (!list) return;
+        list.textContent = '';
+
+        if (!items || !items.length) {
+          const empty = document.createElement('div');
+          empty.className = 'use-case-empty';
+          empty.textContent = 'No beta notes yet. Be the first tester to share feedback.';
+          list.appendChild(empty);
+          return;
+        }
+
+        for (const item of items) {
+          const row = document.createElement('div');
+          row.className = 'beta-feedback-item';
+
+          const head = document.createElement('div');
+          head.className = 'beta-feedback-head';
+
+          const who = document.createElement('span');
+          const strong = document.createElement('strong');
+          strong.textContent = item.testerName || 'Beta Tester';
+          who.appendChild(strong);
+          who.appendChild(document.createTextNode(' · ' + (FEATURE_LABELS[item.featureKey] || 'General')));
+
+          const rating = document.createElement('span');
+          rating.className = 'mono';
+          rating.textContent = String(item.rating || 5) + '/5';
+
+          head.appendChild(who);
+          head.appendChild(rating);
+
+          const note = document.createElement('div');
+          note.className = 'beta-feedback-note';
+          note.textContent = item.note || '';
+
+          row.appendChild(head);
+          row.appendChild(note);
+          list.appendChild(row);
+        }
+      }
+
+      function renderProfile() {
+        const profile = Engine.getBetaProfile();
+        const form = document.getElementById('betaJoinForm');
+        const card = document.getElementById('betaEnrolledCard');
+        if (!form || !card) return;
+
+        if (profile && profile.testerCode) {
+          form.hidden = true;
+          card.hidden = false;
+          document.getElementById('betaEnrolledName').textContent = profile.name || 'Beta Tester';
+          document.getElementById('betaEnrolledPlatform').textContent = PLATFORM_LABELS[profile.platform] || 'Beta Device';
+          document.getElementById('betaEnrolledCode').textContent = profile.testerCode;
+        } else {
+          form.hidden = false;
+          card.hidden = true;
+        }
+      }
+
+      async function loadBetaStatus() {
+        try {
+          const res = await fetch('/api/beta/status');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const tc = document.getElementById('betaTesterCount');
+          const fc = document.getElementById('betaFeedbackCount');
+          if (tc) tc.textContent = String(data.testerCount ?? 0);
+          if (fc) fc.textContent = String(data.feedbackCount ?? 0);
+          betaFeatures = Array.isArray(data.features) ? data.features : [];
+          renderFeatureList();
+          renderFeedbackList(data.recentFeedback || []);
+        } catch (e) {
+          const list = document.getElementById('betaFeedbackList');
+          if (list) {
+            list.textContent = '';
+            const msg = document.createElement('div');
+            msg.className = 'use-case-empty';
+            msg.textContent = 'Could not load beta program status.';
+            list.appendChild(msg);
+          }
+        }
+      }
+
+      document.getElementById('themeSelect')?.addEventListener('change', (e) => {
+        Engine.applyBaseTheme(e.target.value, true);
+      });
+      document.getElementById('langSelect')?.addEventListener('change', (e) => {
+        applyLanguage(e.target.value);
+      });
+
+      document.querySelectorAll('#perfModeGroup .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          Engine.setPerfMode(btn.dataset.perfMode);
+          updatePerfUI();
+          renderFeatureList();
+        });
+      });
+
+      document.getElementById('betaResetProfileBtn')?.addEventListener('click', () => {
+        Engine.setBetaProfile(null);
+        renderProfile();
+      });
+
+      document.getElementById('betaJoinForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const status = document.getElementById('betaJoinStatus');
+        const btn = document.getElementById('betaJoinBtn');
+        const name = document.getElementById('betaNameInput').value.trim();
+        const email = document.getElementById('betaEmailInput').value.trim();
+        const platform = document.getElementById('betaPlatformSelect').value;
+
+        status.textContent = 'Enrolling...';
+        btn.disabled = true;
+        try {
+          const res = await fetch('/api/beta/join', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, email, platform })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            status.textContent = data.error || 'Could not complete enrollment.';
+            return;
+          }
+          Engine.setBetaProfile(data.tester);
+          if (platform === 'legacy-hw') {
+            Engine.setPerfMode('lite');
+            updatePerfUI();
+          }
+          status.textContent = data.tester.alreadyEnrolled ? 'Welcome back! Code restored.' : 'Welcome to SpeedPL Beta!';
+          renderProfile();
+          await loadBetaStatus();
+        } catch (err) {
+          status.textContent = 'Network error while joining beta.';
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('betaFeedbackForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const status = document.getElementById('betaFeedbackStatus');
+        const btn = document.getElementById('betaFeedbackBtn');
+        const profile = Engine.getBetaProfile();
+        const featureKey = document.getElementById('betaFeedbackFeature').value;
+        const rating = Number(document.getElementById('betaFeedbackRating').value || 5);
+        const note = document.getElementById('betaFeedbackNote').value.trim();
+
+        status.textContent = 'Sending...';
+        btn.disabled = true;
+        try {
+          const res = await fetch('/api/beta/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              testerName: profile && profile.name ? profile.name : 'Beta Tester',
+              featureKey,
+              rating,
+              note
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            status.textContent = data.error || 'Could not submit feedback.';
+            return;
+          }
+          document.getElementById('betaFeedbackNote').value = '';
+          status.textContent = 'Thank you for your feedback.';
+          await loadBetaStatus();
+        } catch (err) {
+          status.textContent = 'Network error while sending feedback.';
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      window.addEventListener('speedpl:themechange', () => {
+        updatePerfUI();
+        renderFeatureList();
+      });
+
+      const savedTheme = localStorage.getItem(Engine.THEME_KEY) || 'system';
+      const themeSel = document.getElementById('themeSelect');
+      if (themeSel) themeSel.value = savedTheme;
+
+      applyLanguage(resolveLang());
+      updatePerfUI();
+      renderProfile();
+      loadBetaStatus();
+    })();
+  </script>
+</body>
+</html>

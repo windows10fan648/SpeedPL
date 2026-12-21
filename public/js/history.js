@@ -24,6 +24,15 @@ let allItems = [];
 let dbActive = false;
 let historyLoaded = false;
 let historyChart = null;
+let cachedChartPalette = null;
+
+function isLiteMode() {
+  return Boolean(window.SpeedPLThemeEngine?.isLiteMode && window.SpeedPLThemeEngine.isLiteMode());
+}
+
+function invalidateChartPalette() {
+  cachedChartPalette = null;
+}
 
 function t(key, vars) {
   return I18n.t(currentLang, key, vars);
@@ -163,13 +172,14 @@ function colorWithAlpha(color, alpha, fallback) {
 }
 
 function readChartPalette() {
+  if (cachedChartPalette) return cachedChartPalette;
   const styles = getComputedStyle(document.documentElement);
   const accent = styles.getPropertyValue('--accent').trim() || '#3b82f6';
   const accent2 = styles.getPropertyValue('--accent-2').trim() || styles.getPropertyValue('--good').trim() || '#10b981';
   const text = styles.getPropertyValue('--text').trim() || '#f3f6fc';
   const muted = styles.getPropertyValue('--muted').trim() || '#8b9bb4';
   const border = styles.getPropertyValue('--border').trim() || 'rgba(148, 163, 184, 0.16)';
-  return {
+  cachedChartPalette = {
     accent,
     accentFill: colorWithAlpha(accent, 0.16, 'rgba(59, 130, 246, 0.16)'),
     good: accent2,
@@ -178,6 +188,7 @@ function readChartPalette() {
     muted,
     grid: colorWithAlpha(border, 0.85, border)
   };
+  return cachedChartPalette;
 }
 
 function renderTrendChart(items) {
@@ -201,6 +212,8 @@ function renderTrendChart(items) {
   const dlData = chartItems.map((r) => r.download ?? 0);
   const ulData = chartItems.map((r) => r.upload ?? 0);
 
+  const lite = isLiteMode();
+
   if (!historyChart) {
     historyChart = new Chart(canvas.getContext('2d'), {
       type: 'line',
@@ -212,18 +225,20 @@ function renderTrendChart(items) {
             data: dlData,
             borderColor: p.accent,
             backgroundColor: p.accentFill,
-            borderWidth: 2,
-            tension: 0.25,
-            fill: true
+            borderWidth: lite ? 1.5 : 2,
+            tension: lite ? 0 : 0.25,
+            fill: !lite,
+            pointRadius: lite ? 0 : 2.5
           },
           {
             label: t('chartUlLabel'),
             data: ulData,
             borderColor: p.good,
             backgroundColor: p.goodFill,
-            borderWidth: 2,
-            tension: 0.25,
-            fill: true
+            borderWidth: lite ? 1.5 : 2,
+            tension: lite ? 0 : 0.25,
+            fill: !lite,
+            pointRadius: lite ? 0 : 2.5
           }
         ]
       },
@@ -244,10 +259,18 @@ function renderTrendChart(items) {
     historyChart.data.datasets[0].data = dlData;
     historyChart.data.datasets[0].borderColor = p.accent;
     historyChart.data.datasets[0].backgroundColor = p.accentFill;
+    historyChart.data.datasets[0].borderWidth = lite ? 1.5 : 2;
+    historyChart.data.datasets[0].tension = lite ? 0 : 0.25;
+    historyChart.data.datasets[0].fill = !lite;
+    historyChart.data.datasets[0].pointRadius = lite ? 0 : 2.5;
     historyChart.data.datasets[1].label = t('chartUlLabel');
     historyChart.data.datasets[1].data = ulData;
     historyChart.data.datasets[1].borderColor = p.good;
     historyChart.data.datasets[1].backgroundColor = p.goodFill;
+    historyChart.data.datasets[1].borderWidth = lite ? 1.5 : 2;
+    historyChart.data.datasets[1].tension = lite ? 0 : 0.25;
+    historyChart.data.datasets[1].fill = !lite;
+    historyChart.data.datasets[1].pointRadius = lite ? 0 : 2.5;
     historyChart.options.scales.x.ticks.color = p.muted;
     historyChart.options.scales.x.grid.color = p.grid;
     historyChart.options.scales.y.title.text = t('unitMbps');
@@ -454,6 +477,7 @@ function applyTheme(theme, clearCustom = false) {
   }
   const sel = document.getElementById('themeSelect');
   if (sel) sel.value = chosen;
+  invalidateChartPalette();
   if (historyLoaded) renderTrendChart(getFilteredItems());
 }
 
@@ -505,4 +529,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('confirmClearBtn')?.addEventListener('click', clearAllHistory);
+
+  window.addEventListener('speedpl:themechange', () => {
+    invalidateChartPalette();
+    if (historyLoaded) renderTrendChart(getFilteredItems());
+  });
 });

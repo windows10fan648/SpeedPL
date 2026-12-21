@@ -59,6 +59,8 @@ const state = {
   loadedUploadLatency: null,
   downloadBytes: 0,
   uploadBytes: 0,
+  peakDownloadMbps: 0,
+  peakUploadMbps: 0,
   downloadSamples: [],
   uploadSamples: [],
   lastAnalysisMarkdown: '',
@@ -66,6 +68,124 @@ const state = {
   lastProbeResults: null,
   chart: null
 };
+
+let cachedChartPalette = null;
+let chartRafId = 0;
+let chartLastDrawAt = 0;
+let chartTimerId = null;
+let lastGaugePhaseText = '';
+let lastGaugeUnitText = '';
+let lastGaugeValText = '';
+let lastGaugeOffset = '';
+let lastGaugeMode = '';
+
+function isLiteMode() {
+  return Boolean(window.SpeedPLThemeEngine?.isLiteMode && window.SpeedPLThemeEngine.isLiteMode());
+}
+
+function isBetaFeatureEnabled(key) {
+  return Boolean(window.SpeedPLThemeEngine?.isFeatureEnabled && window.SpeedPLThemeEngine.isFeatureEnabled(key));
+}
+
+function invalidateChartPalette() {
+  cachedChartPalette = null;
+}
+
+function classifyConnectionTier(mbps) {
+  if (!Number.isFinite(mbps) || mbps <= 0) return '';
+  if (mbps >= 800) return 'Gigabit Fiber';
+  if (mbps >= 200) return 'Fast Broadband';
+  if (mbps >= 50) return 'Standard';
+  return 'Basic';
+}
+
+function renderBetaTelemetry() {
+  const peakEl = el('livePeakStrip');
+  const tierEl = el('tierCallout');
+
+  if (peakEl) {
+    const showPeak = isBetaFeatureEnabled('live_peak_telemetry') &&
+      (state.peakDownloadMbps > 0 || state.peakUploadMbps > 0 || state.downloadSamples.length > 0 || state.uploadSamples.length > 0);
+    if (!showPeak) {
+      peakEl.hidden = true;
+      if (peakEl.textContent) peakEl.textContent = '';
+    } else {
+      peakEl.hidden = false;
+      const samples = state.downloadSamples.length + state.uploadSamples.length;
+      const parts = [];
+      if (state.peakDownloadMbps > 0) parts.push(['Peak DL ', fmt(state.peakDownloadMbps) + ' Mb/s']);
+      if (state.peakUploadMbps > 0) parts.push(['Peak UL ', fmt(state.peakUploadMbps) + ' Mb/s']);
+      if (samples > 0) parts.push(['Samples ', String(samples)]);
+      peakEl.textContent = '';
+      parts.forEach((pair, idx) => {
+        if (idx > 0) {
+          const sep = document.createElement('span');
+          sep.setAttribute('aria-hidden', 'true');
+          sep.textContent = '·';
+          peakEl.appendChild(sep);
+        }
+        const wrap = document.createElement('span');
+        wrap.appendChild(document.createTextNode(pair[0]));
+        const strong = document.createElement('strong');
+        strong.textContent = pair[1];
+        wrap.appendChild(strong);
+        peakEl.appendChild(wrap);
+      });
+    }
+  }
+
+  if (tierEl) {
+    const showTier = isBetaFeatureEnabled('instant_tier_label') &&
+      state.hasFinishedRun && state.preset !== 'latency' && state.downloadMbps > 0;
+    if (!showTier) {
+      tierEl.hidden = true;
+      if (tierEl.textContent) tierEl.textContent = '';
+    } else {
+      tierEl.hidden = false;
+      tierEl.textContent = classifyConnectionTier(state.downloadMbps);
+    }
+  }
+}
+
+function scheduleChartUpdate(immediate = false) {
+  if (immediate) {
+    if (chartTimerId) {
+      clearTimeout(chartTimerId);
+      chartTimerId = null;
+    }
+    if (chartRafId) {
+      cancelAnimationFrame(chartRafId);
+      chartRafId = 0;
+    }
+    chartLastDrawAt = now();
+    updateChart();
+    return;
+  }
+
+  const minInterval = isLiteMode() ? 360 : 180;
+  const elapsed = now() - chartLastDrawAt;
+
+  if (elapsed >= minInterval && !chartRafId) {
+    chartRafId = requestAnimationFrame(() => {
+      chartRafId = 0;
+      chartLastDrawAt = now();
+      updateChart();
+    });
+    return;
+  }
+
+  if (!chartTimerId) {
+    const wait = Math.max(16, minInterval - elapsed);
+    chartTimerId = setTimeout(() => {
+      chartTimerId = null;
+      chartRafId = requestAnimationFrame(() => {
+        chartRafId = 0;
+        chartLastDrawAt = now();
+        updateChart();
+      });
+    }, wait);
+  }
+}
 
 const el = (id) => document.getElementById(id);
 const statusText = el('statusText');
@@ -126,20 +246,37 @@ function setGauge(value, unitKey = 'unitMbps', phaseKey = 'phaseIdle', mode = 'd
   const unitNode = el('gaugeUnit');
   const phaseNode = el('gaugePhaseLabel');
 
-  if (phaseNode) phaseNode.textContent = t(phaseKey);
-  if (unitNode) unitNode.textContent = t(unitKey);
-  if (valNode) {
-    valNode.textContent = Number.isFinite(value) && value > 0 ? fmt(value) : '0.00';
+  const phaseText = t(phaseKey);
+  if (phaseNode && phaseText !== lastGaugePhaseText) {
+    phaseNode.textContent = phaseText;
+    lastGaugePhaseText = phaseText;
+  }
+  const unitText = t(unitKey);
+  if (unitNode && unitText !== lastGaugeUnitText) {
+    unitNode.textContent = unitText;
+    lastGaugeUnitText = unitText;
+  }
+  const valText = Number.isFinite(value) && value > 0 ? fmt(value) : '0.00';
+  if (valNode && valText !== lastGaugeValText) {
+    valNode.textContent = valText;
+    lastGaugeValText = valText;
   }
   if (arc) {
     const isUpload = mode === 'upload';
-    arc.setAttribute('stroke', isUpload ? 'url(#gaugeUploadGrad)' : 'url(#gaugeDownloadGrad)');
-    arc.classList.toggle('is-upload', isUpload);
+    const nextMode = isUpload ? 'upload' : 'download';
+    if (nextMode !== lastGaugeMode) {
+      arc.setAttribute('stroke', isUpload ? 'url(#gaugeUploadGrad)' : 'url(#gaugeDownloadGrad)');
+      arc.classList.toggle('is-upload', isUpload);
+      lastGaugeMode = nextMode;
+    }
     const ratio = unitKey === 'unitMs'
       ? Math.min(1, Math.max(0, (value || 0) / 150))
       : mbpsToGaugeRatio(value || 0);
-    const offset = GAUGE_ARC_LEN * (1 - ratio);
-    arc.style.strokeDashoffset = offset.toFixed(2);
+    const offsetStr = (GAUGE_ARC_LEN * (1 - ratio)).toFixed(2);
+    if (offsetStr !== lastGaugeOffset) {
+      arc.style.strokeDashoffset = offsetStr;
+      lastGaugeOffset = offsetStr;
+    }
   }
 }
 
@@ -464,9 +601,12 @@ async function measureDownload(sizeSpec, streams = 4) {
       const avgMbps = D.computeMbps(totalReceived, elapsedSec);
       const displayMbps = instantMbps > 0 ? smoothedMbps : avgMbps;
 
-      state.downloadSamples.push({ t: elapsedSec, mbps: instantMbps > 0 ? instantMbps : avgMbps });
+      const sampleMbps = instantMbps > 0 ? instantMbps : avgMbps;
+      if (sampleMbps > state.peakDownloadMbps) state.peakDownloadMbps = sampleMbps;
+      state.downloadSamples.push({ t: elapsedSec, mbps: sampleMbps });
       setMetric('downloadValue', displayMbps);
       setGauge(displayMbps, 'unitMbps', 'phaseDownload', 'download');
+      renderBetaTelemetry();
 
       const pct = isAuto
         ? Math.min(1, (t0 - start) / targetDurationMs)
@@ -475,7 +615,7 @@ async function measureDownload(sizeSpec, streams = 4) {
 
       lastSampleTime = t0;
       lastSampleBytes = totalReceived;
-      if (state.chartMode === 'throughput') updateChart();
+      if (state.chartMode === 'throughput') scheduleChartUpdate(false);
     }
   }, 200);
 
@@ -519,8 +659,10 @@ async function measureDownload(sizeSpec, streams = 4) {
 
   if (!state.downloadSamples.length) {
     state.downloadSamples.push({ t: elapsed, mbps });
-    if (state.chartMode === 'throughput') updateChart();
+    if (mbps > state.peakDownloadMbps) state.peakDownloadMbps = mbps;
   }
+  renderBetaTelemetry();
+  if (state.chartMode === 'throughput') scheduleChartUpdate(true);
   return { mbps, bytes: totalReceived, loadedLatency };
 }
 
@@ -651,9 +793,12 @@ async function measureUpload(sizeSpec, streams = 4) {
       const avgMbps = D.computeMbps(totalSent, elapsedSec);
       const displayMbps = instantMbps > 0 ? smoothedMbps : avgMbps;
 
-      state.uploadSamples.push({ t: elapsedSec, mbps: instantMbps > 0 ? instantMbps : avgMbps });
+      const sampleMbps = instantMbps > 0 ? instantMbps : avgMbps;
+      if (sampleMbps > state.peakUploadMbps) state.peakUploadMbps = sampleMbps;
+      state.uploadSamples.push({ t: elapsedSec, mbps: sampleMbps });
       setMetric('uploadValue', displayMbps);
       setGauge(displayMbps, 'unitMbps', 'phaseUpload', 'upload');
+      renderBetaTelemetry();
 
       const pct = isAuto
         ? Math.min(1, (t0 - start) / targetDurationMs)
@@ -662,7 +807,7 @@ async function measureUpload(sizeSpec, streams = 4) {
 
       lastSampleTime = t0;
       lastSampleBytes = totalSent;
-      if (state.chartMode === 'throughput') updateChart();
+      if (state.chartMode === 'throughput') scheduleChartUpdate(false);
     }
   }, 200);
 
@@ -725,8 +870,10 @@ async function measureUpload(sizeSpec, streams = 4) {
 
   if (!state.uploadSamples.length) {
     state.uploadSamples.push({ t: elapsed, mbps });
-    if (state.chartMode === 'throughput') updateChart();
+    if (mbps > state.peakUploadMbps) state.peakUploadMbps = mbps;
   }
+  renderBetaTelemetry();
+  if (state.chartMode === 'throughput') scheduleChartUpdate(true);
   return { mbps, bytes: confirmedBytes, loadedLatency };
 }
 
@@ -751,13 +898,14 @@ function colorWithAlpha(color, alpha, fallback) {
 }
 
 function readChartPalette() {
+  if (cachedChartPalette) return cachedChartPalette;
   const styles = getComputedStyle(document.documentElement);
   const accent = styles.getPropertyValue('--accent').trim() || '#3b82f6';
   const accent2 = styles.getPropertyValue('--accent-2').trim() || styles.getPropertyValue('--good').trim() || '#10b981';
   const text = styles.getPropertyValue('--text').trim() || '#f3f6fc';
   const muted = styles.getPropertyValue('--muted').trim() || '#8b9bb4';
   const border = styles.getPropertyValue('--border').trim() || 'rgba(148, 163, 184, 0.16)';
-  return {
+  cachedChartPalette = {
     accent,
     accentFill: colorWithAlpha(accent, 0.16, 'rgba(59, 130, 246, 0.16)'),
     barFill: colorWithAlpha(accent, 0.65, 'rgba(59, 130, 246, 0.65)'),
@@ -767,6 +915,7 @@ function readChartPalette() {
     muted,
     grid: colorWithAlpha(border, 0.85, border)
   };
+  return cachedChartPalette;
 }
 
 function initChart() {
@@ -774,6 +923,7 @@ function initChart() {
   if (!canvas || typeof Chart === 'undefined') return;
   const ctx = canvas.getContext('2d');
   const p = readChartPalette();
+  const lite = isLiteMode();
   state.chart = new Chart(ctx, {
     type: 'line',
     data: {
@@ -784,20 +934,20 @@ function initChart() {
           data: [],
           borderColor: p.accent,
           backgroundColor: p.accentFill,
-          borderWidth: 2,
-          tension: 0.25,
-          fill: true,
-          pointRadius: 1.5
+          borderWidth: lite ? 1.5 : 2,
+          tension: lite ? 0 : 0.25,
+          fill: !lite,
+          pointRadius: lite ? 0 : 1.5
         },
         {
           label: t('chartUlLabel'),
           data: [],
           borderColor: p.good,
           backgroundColor: p.goodFill,
-          borderWidth: 2,
-          tension: 0.25,
-          fill: true,
-          pointRadius: 1.5
+          borderWidth: lite ? 1.5 : 2,
+          tension: lite ? 0 : 0.25,
+          fill: !lite,
+          pointRadius: lite ? 0 : 1.5
         }
       ]
     },
@@ -864,29 +1014,57 @@ function updateChart() {
     const tVal = state.downloadSamples[i]?.t ?? state.uploadSamples[i]?.t ?? (i + 1) * 0.2;
     labels.push(tVal.toFixed(1));
   }
+  const lite = isLiteMode();
+  const dlData = state.downloadSamples.map((s) => Number(s.mbps.toFixed(2)));
+  const ulData = state.uploadSamples.map((s) => Number(s.mbps.toFixed(2)));
+
+  if (state.chart.config.type !== 'line' || state.chart.data.datasets.length !== 2) {
+    state.chart.config.type = 'line';
+    state.chart.data.datasets = [
+      {
+        label: t('chartDlLabel'),
+        data: dlData,
+        borderColor: p.accent,
+        backgroundColor: p.accentFill,
+        borderWidth: lite ? 1.5 : 2,
+        tension: lite ? 0 : 0.25,
+        fill: !lite,
+        pointRadius: lite ? 0 : 1.5
+      },
+      {
+        label: t('chartUlLabel'),
+        data: ulData,
+        borderColor: p.good,
+        backgroundColor: p.goodFill,
+        borderWidth: lite ? 1.5 : 2,
+        tension: lite ? 0 : 0.25,
+        fill: !lite,
+        pointRadius: lite ? 0 : 1.5
+      }
+    ];
+  } else {
+    const ds0 = state.chart.data.datasets[0];
+    const ds1 = state.chart.data.datasets[1];
+    ds0.label = t('chartDlLabel');
+    ds0.data = dlData;
+    ds0.borderColor = p.accent;
+    ds0.backgroundColor = p.accentFill;
+    ds0.borderWidth = lite ? 1.5 : 2;
+    ds0.tension = lite ? 0 : 0.25;
+    ds0.fill = !lite;
+    ds0.pointRadius = lite ? 0 : 1.5;
+
+    ds1.label = t('chartUlLabel');
+    ds1.data = ulData;
+    ds1.borderColor = p.good;
+    ds1.backgroundColor = p.goodFill;
+    ds1.borderWidth = lite ? 1.5 : 2;
+    ds1.tension = lite ? 0 : 0.25;
+    ds1.fill = !lite;
+    ds1.pointRadius = lite ? 0 : 1.5;
+  }
+
   state.chart.data.labels = labels;
-  state.chart.data.datasets = [
-    {
-      label: t('chartDlLabel'),
-      data: state.downloadSamples.map((s) => Number(s.mbps.toFixed(2))),
-      borderColor: p.accent,
-      backgroundColor: p.accentFill,
-      borderWidth: 2,
-      tension: 0.25,
-      fill: true,
-      pointRadius: 1.5
-    },
-    {
-      label: t('chartUlLabel'),
-      data: state.uploadSamples.map((s) => Number(s.mbps.toFixed(2))),
-      borderColor: p.good,
-      backgroundColor: p.goodFill,
-      borderWidth: 2,
-      tension: 0.25,
-      fill: true,
-      pointRadius: 1.5
-    }
-  ];
   state.chart.options.scales.x.title.text = t('chartPhaseTime');
   state.chart.options.scales.y.title.text = t('unitMbps');
   state.chart.update();
@@ -897,7 +1075,7 @@ function resetChart() {
   state.downloadSamples = [];
   state.uploadSamples = [];
   state.pingSamples = [];
-  updateChart();
+  scheduleChartUpdate(true);
 }
 
 function renderLocalDiagnostics() {
@@ -1066,6 +1244,9 @@ async function runTest() {
   state.loadedUploadLatency = null;
   state.downloadBytes = 0;
   state.uploadBytes = 0;
+  state.peakDownloadMbps = 0;
+  state.peakUploadMbps = 0;
+  document.body.classList.add('is-testing');
 
   resetChart();
   setProgress(0, 'download');
@@ -1079,6 +1260,7 @@ async function runTest() {
   setMetric('loadedValue', null);
   renderMetricDetails();
   renderLocalDiagnostics();
+  renderBetaTelemetry();
 
   el('startBtn').disabled = true;
   el('stopBtn').disabled = false;
@@ -1148,6 +1330,7 @@ async function runTest() {
     el('copySummaryBtn').disabled = false;
 
     renderLocalDiagnostics();
+    renderBetaTelemetry();
 
     if (el('saveHistory').checked) {
       await saveHistory();
@@ -1166,6 +1349,7 @@ async function runTest() {
     }
   } finally {
     stopElapsedClock();
+    document.body.classList.remove('is-testing');
     state.running = false;
     state.abortController = null;
     el('startBtn').disabled = false;
@@ -1468,7 +1652,8 @@ function applyTheme(theme, clearCustom = false) {
   }
   const sel = el('themeSelect');
   if (sel) sel.value = chosen;
-  updateChart();
+  invalidateChartPalette();
+  scheduleChartUpdate(true);
 }
 
 function applyLanguage(lang) {
@@ -1534,4 +1719,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('#chartModeGroup .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => setChartMode(btn.dataset.chart));
   });
+
+  window.addEventListener('speedpl:themechange', () => {
+    invalidateChartPalette();
+    renderBetaTelemetry();
+    scheduleChartUpdate(true);
+  });
+
+  renderBetaTelemetry();
 });

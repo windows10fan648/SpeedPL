@@ -82,6 +82,168 @@
     }
   };
 
+  var BETA_STYLE_PRESETS = {
+    oled: {
+      label: 'Obsidian OLED (Beta)',
+      beta: true,
+      style: {
+        panelOpacity: 0.98, topbarOpacity: 0.96, panelBlur: 0, colorBlend: 16,
+        bgStyle: 'solid', glowStrength: 18, borderOpacity: 20, radius: 12,
+        shadowStrength: 0, surfaceContrast: 35, density: 'compact', fontStyle: 'sans'
+      }
+    },
+    paper: {
+      label: 'Paper Ink (Beta)',
+      beta: true,
+      style: {
+        panelOpacity: 0.96, topbarOpacity: 0.94, panelBlur: 0, colorBlend: 12,
+        bgStyle: 'solid', glowStrength: 0, borderOpacity: 24, radius: 4,
+        shadowStrength: 14, surfaceContrast: 48, density: 'comfortable', fontStyle: 'sans'
+      }
+    },
+    vapor: {
+      label: 'Vapor Neon (Beta)',
+      beta: true,
+      style: {
+        panelOpacity: 0.58, topbarOpacity: 0.48, panelBlur: 20, colorBlend: 68,
+        bgStyle: 'mesh', glowStrength: 92, borderOpacity: 30, radius: 16,
+        shadowStrength: 70, surfaceContrast: 58, density: 'comfortable', fontStyle: 'mono'
+      }
+    }
+  };
+
+  var PERF_MODE_KEY = 'speedpl_perf_mode';
+  var BETA_FLAGS_KEY = 'speedpl_beta_flags';
+  var BETA_PROFILE_KEY = 'speedpl_beta_profile';
+  var DEFAULT_BETA_FLAGS = {
+    perf_lite: false,
+    live_peak_telemetry: true,
+    instant_tier_label: true,
+    experimental_theme_presets: true
+  };
+
+  function detectConstrainedHardware() {
+    try {
+      if (typeof navigator !== 'undefined') {
+        if (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 2) {
+          return true;
+        }
+        if (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory > 0 && navigator.deviceMemory <= 2) {
+          return true;
+        }
+      }
+      if (global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function getPerfMode() {
+    try {
+      var saved = localStorage.getItem(PERF_MODE_KEY);
+      if (saved === 'lite' || saved === 'full' || saved === 'auto') return saved;
+    } catch (e) {}
+    return 'auto';
+  }
+
+  function isLiteMode() {
+    var mode = getPerfMode();
+    if (mode === 'lite') return true;
+    if (mode === 'full') return false;
+    return detectConstrainedHardware();
+  }
+
+  function notifyThemeChange() {
+    try {
+      global.dispatchEvent(new CustomEvent('speedpl:themechange', {
+        detail: { lite: isLiteMode() }
+      }));
+    } catch (e) {}
+  }
+
+  function applyPerfAttributes() {
+    var lite = isLiteMode();
+    var root = document.documentElement;
+    root.setAttribute('data-perf', lite ? 'lite' : 'full');
+    if (lite) {
+      root.setAttribute('data-no-blur', '1');
+    } else {
+      var active = getActiveTheme();
+      if (active && active.style && Number(active.style.panelBlur) === 0) {
+        root.setAttribute('data-no-blur', '1');
+      } else {
+        root.removeAttribute('data-no-blur');
+      }
+    }
+    return lite;
+  }
+
+  function setPerfMode(mode) {
+    var next = (mode === 'lite' || mode === 'full' || mode === 'auto') ? mode : 'auto';
+    try { localStorage.setItem(PERF_MODE_KEY, next); } catch (e) {}
+    try {
+      var flags = getBetaFlags();
+      flags.perf_lite = next === 'lite';
+      localStorage.setItem(BETA_FLAGS_KEY, JSON.stringify(flags));
+    } catch (e) {}
+    var lite = applyPerfAttributes();
+    notifyThemeChange();
+    return lite;
+  }
+
+  function getBetaFlags() {
+    var out = Object.assign({}, DEFAULT_BETA_FLAGS);
+    try {
+      var raw = localStorage.getItem(BETA_FLAGS_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          Object.keys(DEFAULT_BETA_FLAGS).forEach(function (k) {
+            if (typeof parsed[k] === 'boolean') out[k] = parsed[k];
+          });
+        }
+      }
+    } catch (e) {}
+    out.perf_lite = getPerfMode() === 'lite';
+    return out;
+  }
+
+  function setBetaFlag(key, enabled) {
+    if (!Object.prototype.hasOwnProperty.call(DEFAULT_BETA_FLAGS, key)) return getBetaFlags();
+    var val = Boolean(enabled);
+    if (key === 'perf_lite') {
+      setPerfMode(val ? 'lite' : 'auto');
+      return getBetaFlags();
+    }
+    var flags = getBetaFlags();
+    flags[key] = val;
+    try { localStorage.setItem(BETA_FLAGS_KEY, JSON.stringify(flags)); } catch (e) {}
+    notifyThemeChange();
+    return flags;
+  }
+
+  function isFeatureEnabled(key) {
+    var flags = getBetaFlags();
+    return Boolean(flags[key]);
+  }
+
+  function getBetaProfile() {
+    try {
+      var raw = localStorage.getItem(BETA_PROFILE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setBetaProfile(profile) {
+    try {
+      if (!profile) localStorage.removeItem(BETA_PROFILE_KEY);
+      else localStorage.setItem(BETA_PROFILE_KEY, JSON.stringify(profile));
+    } catch (e) {}
+  }
+
   function safeHex(val, fallback) {
     var s = String(val || '').trim();
     if (!SAFE_HEX_RE.test(s)) return fallback || '';
@@ -383,6 +545,11 @@
     root.setAttribute('data-bg-style', built.blended.style.bgStyle);
     root.setAttribute('data-density', built.blended.style.density);
     root.setAttribute('data-font-style', built.blended.style.fontStyle);
+    if (built.blended.style.panelBlur === 0 || isLiteMode()) {
+      root.setAttribute('data-no-blur', '1');
+    } else {
+      root.removeAttribute('data-no-blur');
+    }
 
     if (persist !== false) {
       try {
@@ -395,6 +562,7 @@
         }));
       } catch (e) {}
     }
+    notifyThemeChange();
     return built.blended;
   }
 
@@ -405,7 +573,9 @@
     root.removeAttribute('data-bg-style');
     root.removeAttribute('data-density');
     root.removeAttribute('data-font-style');
+    applyPerfAttributes();
     try { localStorage.removeItem(CUSTOM_THEME_KEY); } catch (e) {}
+    notifyThemeChange();
   }
 
   function resolveBaseTheme(choice) {
@@ -423,6 +593,7 @@
     if (clearCustom) clearCustomTheme();
     if (!getActiveTheme()) {
       document.documentElement.setAttribute('data-theme', resolveBaseTheme(chosen));
+      notifyThemeChange();
     }
   }
 
@@ -443,6 +614,7 @@
       }
       var theme = localStorage.getItem(THEME_KEY) || 'system';
       document.documentElement.setAttribute('data-theme', resolveBaseTheme(theme));
+      applyPerfAttributes();
       var custom = getActiveTheme();
       if (custom && custom.colors) {
         applyCustomTheme(custom, false);
@@ -453,12 +625,17 @@
   global.SpeedPLThemeEngine = {
     THEME_KEY: THEME_KEY,
     CUSTOM_THEME_KEY: CUSTOM_THEME_KEY,
+    PERF_MODE_KEY: PERF_MODE_KEY,
+    BETA_FLAGS_KEY: BETA_FLAGS_KEY,
+    BETA_PROFILE_KEY: BETA_PROFILE_KEY,
     ALLOWED_KEYS: ALLOWED_KEYS,
     BG_STYLES: BG_STYLES,
     DENSITIES: DENSITIES,
     FONT_STYLES: FONT_STYLES,
     DEFAULT_STYLE: DEFAULT_STYLE,
     STYLE_PRESETS: STYLE_PRESETS,
+    BETA_STYLE_PRESETS: BETA_STYLE_PRESETS,
+    DEFAULT_BETA_FLAGS: DEFAULT_BETA_FLAGS,
     safeHex: safeHex,
     hexAlpha: hexAlpha,
     mixHex: mixHex,
@@ -470,6 +647,16 @@
     clearCustomTheme: clearCustomTheme,
     applyBaseTheme: applyBaseTheme,
     getActiveTheme: getActiveTheme,
+    detectConstrainedHardware: detectConstrainedHardware,
+    getPerfMode: getPerfMode,
+    setPerfMode: setPerfMode,
+    isLiteMode: isLiteMode,
+    applyPerfAttributes: applyPerfAttributes,
+    getBetaFlags: getBetaFlags,
+    setBetaFlag: setBetaFlag,
+    isFeatureEnabled: isFeatureEnabled,
+    getBetaProfile: getBetaProfile,
+    setBetaProfile: setBetaProfile,
     boot: boot
   };
 
